@@ -140,9 +140,9 @@ limitations under the License.
       {{- end }}
    </app>
 
-    {{- end }} {{/* of if ($app).enabled */}}
-  {{- end }} {{/* of range .apps */}}
-  {{- end }} {{/* of if .apps */}}
-{{- end }} {{/* with Values.mpn.googleNotifierConfig */}}
+    {{- end }}{{/* of if ($app).enabled */}}
+  {{- end }}{{/* of range .apps */}}
+  {{- end }}{{/* of if .apps */}}
+{{- end }}{{/* with Values.mpn.googleNotifierConfig */}}
 </google_notifier_conf>
 {{- end }}
