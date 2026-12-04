@@ -150,14 +150,16 @@ Render the Lightstreamer configuration file of an Adapter Set
              and on item and field lists on the Metadata Adapter side.
              With this flag set at Y, upon a subscription request, the received
              "group id" and "schema name" will be considered as space-separated lists
-             of the actual item and field names.
+             of the actual item and field names (but for empty names, which will be
+             refused).
              This assumption may or may not be correct. In case the requests of the
              old Client used to be handled by a LiteralBasedProvider or equivalent,
              this assumption is correct and the backward compatibility is ensured.
              Otherwise, it is up to the integrator to ensure that the subscriptions
              will be handled correctly.
-             Note that the same holds for subscription requests from old clients
-             targeted to a session that refers to this new Metadata Adapter.
+             Note that the same restrictions hold, in general, for subscription
+             requests expressed in TLCP 2.5.x or an earlier protocol and targeted
+             to an existing session that refers to this old Metadata Adapter.
              Default: N -->
         <support_LiteralBased_subscriptions>{{ not (eq .enableSupportForLiteralBasedSubscriptions false) | ternary "Y" "N" }}</support_LiteralBased_subscriptions>
 
@@ -165,7 +167,7 @@ Render the Lightstreamer configuration file of an Adapter Set
              Only used if the Metadata Adapter leverages the old callback-based
              Java In-Process Adapter SDK.
              If set to Y, causes the Server to accept session creation requests
-             expressed in TLCP 2.6.0 or later and targeted to this Metadata Adapter.
+             expressed in TLCP 2.6 or later and targeted to this Metadata Adapter.
              In fact, such requests are otherwise refused, because of the
              incompatibility between subscription specifications,
              which are based on item and field lists on the client side
@@ -179,8 +181,9 @@ Render the Lightstreamer configuration file of an Adapter Set
              is the LiteralBasedProvider or equivalent, this assumption is correct
              and the backward compatibility is ensured. Otherwise, it is up to the
              integrator to ensure that the subscriptions will be handled correctly.
-             Note that the same holds for subscription requests from new clients
-             targeted to a session that refers to this old Metadata Adapter.
+             Note that the same restrictions hold, in general, for subscription
+             requests expressed in TLCP 2.6 and targeted to an existing session
+             that refers to this old Metadata Adapter.
              Default: N -->
         <support_TLCP26_subscriptions>{{ not (eq .enableSupportForTLCP26Subscription false) | ternary "Y" "N" }}</support_TLCP26_subscriptions>
 
@@ -301,7 +304,7 @@ Render the Lightstreamer configuration file of an Adapter Set
         <!-- Optional. Enables backward compatibility of new Clients with this
              Proxy Adapter.
              If set to Y, causes the Server to accept session creation requests
-             expressed in TLCP 2.6.0 or later and targeted to this Proxy Metadata Adapter
+             expressed in TLCP 2.6 or later and targeted to this Proxy Metadata Adapter
              (which leverages the old callback-based Java In-Process Adapter SDK).
              In fact, such requests are otherwise refused, because of the
              incompatibility between subscription specifications,
@@ -313,12 +316,13 @@ Render the Lightstreamer configuration file of an Adapter Set
              Should an item or field name contain a space character, the whole
              subscription request would be refused.
              This assumption may or may not be correct. In case the associated
-             Remote Metadata Adapter is always a remote version of the LiteralBasedProvider
+             Remote Metadata Adapter is a remote version of the LiteralBasedProvider
              or equivalent, this assumption is correct and the backward
              compatibility is ensured. Otherwise, it is up to the integrator
              to ensure that the subscriptions will be handled correctly.
-             Note that the same holds for subscription requests from new clients
-             targeted to a session that refers to this old Metadata Adapter.
+             Note that the same restrictions hold, in general, for subscription
+             requests expressed in TLCP 2.6 and targeted to an existing session
+             that refers to this old Metadata Adapter.
              Default: N -->
         <support_TLCP26_subscriptions>{{ not (eq .enableSupportForTLCP26Subscription false) | ternary "Y" "N" }}</support_TLCP26_subscriptions>
 
@@ -373,11 +377,11 @@ Render the Lightstreamer configuration file of an Adapter Set
       {{- include "lightstreamer.adapters.proxy.metadata-provider.notification" (list $adapterName .) | nindent 8 }}
       {{- end }}
 
-       <!-- Optional{{ $commentSuffix }}.
-            Name of the Proxy Metadata Adapter, to better identify its connections
-            and threads when assessing problems.
-            If not specified, the Adapter Set id,
-            as configured in this file, will be used. -->
+        <!-- Optional{{ $commentSuffix }}.
+             Name of the Proxy Metadata Adapter, to better identify its connections
+             and threads when assessing problems.
+             If not specified, the Adapter Set id,
+             as configured in this file, will be used. -->
         <!--
         <param name="name">MyFeedMetadata</param>
         -->
@@ -437,9 +441,9 @@ Render the Lightstreamer configuration file of an Adapter Set
       {{- end }}
 
       {{- include "lightstreamer.adapters.proxy.common.closing" (list $adapterName false .) | nindent 8 }}
-    {{- end }} {{/* of .metadataAdapter or .proxyMetadataAdapter */}}
+    {{- end }}{{/* of .metadataAdapter or .proxyMetadataAdapter */}}
     {{- end }}
-  {{- end }} {{/* of .metadataProvider */}}
+  {{- end }}{{/* of .metadataProvider */}}
 
     </metadata_provider>
   {{ range $dataProviderName, $dataProvider := .dataProviders }}
@@ -612,19 +616,19 @@ Render the Lightstreamer configuration file of an Adapter Set
              and threads when assessing problems.
              If not specified, the Adapter Set id and the Data Adapter name,
              as configured in this file, will be used. -->
-         <!--
-         <param name="name">MyFeedData</param>
-         -->
+        <!--
+        <param name="name">MyFeedData</param>
+        -->
 
         {{- include "lightstreamer.adapters.proxy.common.remoteParams" (list $adapterName true .) | nindent 8 }}
         {{- include "lightstreamer.adapters.proxy.common.closing" (list $adapterName true .) | nindent 8 }}
-      {{- end }} {{/* of with sections */}}
+      {{- end }}{{/* of with sections */}}
       {{- end }}
 
     </data_provider>
-    {{- end }} {{/* of if .enabled */}}
-  {{- end }} {{/* of .dataProviders */}}
+    {{- end }}{{/* of if .enabled */}}
+  {{- end }}{{/* of .dataProviders */}}
 
 </adapters_conf>
-{{- end }}  {{/* of .adapters_conf */}}
+{{- end }}{{/* of .adapters_conf */}}
 {{- end }}
