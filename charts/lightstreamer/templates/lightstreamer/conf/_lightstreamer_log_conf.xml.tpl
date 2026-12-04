@@ -19,7 +19,7 @@ Render the Lightstreamer logging configuration file
 */}}
 {{- define "lightstreamer.configuration.log" -}}
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- Do not remove this line. File tag: log_conf-APV-8.0.0 b1. -->
+<!-- Do not remove this line. File tag: log_conf-APV-8.0.0.alpha.1. -->
 
 <configuration scan="true" scanPeriod="10 seconds">
 {{- with required "logging must be set" .Values.logging }}
@@ -27,7 +27,7 @@ Render the Lightstreamer logging configuration file
   <!--
     A custom StatusListener used to log the internal status of Logback.
     This custom implementation is similar to the standard OnConsoleStatusListener
-    implementation but will only log WARN and ERROR messages from Logback's internal
+    implementation but will only log WARN and ERROR messages from Logback{{"'"}}s internal
     status and will log on the standard error instead of logging on the standard output.
   -->
   <StatusListener class="com.lightstreamer.logback.Logging$OnConsoleErrorWarningStatusListener" />
@@ -104,7 +104,7 @@ Render the Lightstreamer logging configuration file
       <level>info</level>
     </filter>
     -->
-      {{ $fileName := required (printf "logging.appenders.%s.fileName must be set" $name) $val.fileName }}
+      {{- $fileName := required (printf "logging.appenders.%s.fileName must be set" $name) $val.fileName }}
       {{- $logsDir := include "lightstreamer.logs.dir" . }}
       {{- if $val.volumeRef }}
         {{- include "lightstreamer.validateExtraVolumeRef" (list $.Values.deployment.extraVolumes $val.volumeRef (printf "logging.appenders.%s.volumeRef" $key)) }}
@@ -128,7 +128,7 @@ Render the Lightstreamer logging configuration file
       <pattern>{{ required (printf "logging.appenders.%s.pattern must be set" $key) $val.pattern | replace "<" "&lt;" | replace ">" "&gt;" }}</pattern>
     </encoder>
   </appender>
-  {{- end }} {{/* END DEFINITION OF APPENDERS */}}
+  {{- end }}{{/* END DEFINITION OF APPENDERS */}}
 
 
 
@@ -158,7 +158,7 @@ Render the Lightstreamer logging configuration file
 
     Severe ERROR messages are logged with a "FATAL" marker; in fact, a FATAL
     level is not natively supported by logback.
-    Thanks to the marker, these messages can be filtered through logback's
+    Thanks to the marker, these messages can be filtered through logback{{"'"}}s
     MarkerFilter.
     By the factory pattern configuration, FATAL is logged instead of ERROR
     for these messages (note the tricky "%-5.5(%p%marker)" pattern).
@@ -167,7 +167,7 @@ Render the Lightstreamer logging configuration file
     {{- with .lightstreamerLogger }}
   <logger name="LightstreamerLogger"{{ include "lightstreamer.configuration.log.level" (list . "INFO")}}>
     <!--<appender-ref ref="LSRolling" />-->
-      {{- include "lightstreamer.configuration.log.appender_ref" (list $.Values.logging.appenders .) | indent 4 }}
+  {{- include "lightstreamer.configuration.log.appender_ref" (list $.Values.logging.appenders .)  }}
     <appender-ref ref="LSProducer" />
       <!-- must be set in order to send log messages to internal MONITOR Adapter -->
   </logger>
@@ -176,7 +176,7 @@ Render the Lightstreamer logging configuration file
   {{- if or .lightstreamerMonitorText .lightstreamerMonitorTAB }}
 
 
-  
+
   <!--
     These two loggers are used by the internal monitoring system to log
     load statistics at INFO level.
@@ -198,10 +198,13 @@ Render the Lightstreamer logging configuration file
     In other words, for these loggers, the Server uses the level setting
     as a trick to configure the frequency of monitoring statistics logs,
     but the log lines are always issued at INFO level.
+    As a conseqeunce, also DEBUG and TRACE settings should be considered as
+    production-compliant settings, as they only affect INFO log frequency,
+    but with a predefined, limited frequency.
 
     When resampling is in place, note that, for each displayed sample, values
     that are supposed to be averaged over a timeframe still refer to the
-    current sample's timeframe (based on <collector_millis>); however, values
+    current sample{{"'"}}s timeframe (based on <collector_millis>); however, values
     that are supposed to be the maximum over all timeframes refer also to the
     samples that were not displayed.
     On the other hand, delta statistics, like "new connections", are always
@@ -209,12 +212,12 @@ Render the Lightstreamer logging configuration file
   -->
     {{- with .lightstreamerMonitorText }}
   <logger name="LightstreamerMonitorText"{{ include "lightstreamer.configuration.log.level" (list . "INFO") }}>
-      {{- include "lightstreamer.configuration.log.appender_ref" (list $.Values.logging.appenders .) | indent 4 }}
+  {{- include "lightstreamer.configuration.log.appender_ref" (list $.Values.logging.appenders .)  }}
   </logger>
     {{- end }}
     {{- with .lightstreamerMonitorTAB }}
   <logger name="LightstreamerMonitorTAB"{{ include "lightstreamer.configuration.log.level" (list . "ERROR") }}>
-      {{- include "lightstreamer.configuration.log.appender_ref" (list $.Values.logging.appenders .) | indent 4 }}
+  {{- include "lightstreamer.configuration.log.appender_ref" (list $.Values.logging.appenders .) }}
   </logger>
     {{- end }}
   {{- end }}
@@ -237,9 +240,8 @@ Render the Lightstreamer logging configuration file
 
   <!-- logging of adapter initialization and plug/terminate operations -->
   <!-- at DEBUG level, initialization details and error details are reported -->
-  <logger name="LightstreamerLogger.init.adapters"{{ include "lightstreamer.configuration.log.subloggers.level" (list . "init.adapters" "INFO") }}>
-  </logger>
-
+  <logger name="LightstreamerLogger.init.adapters"{{ include "lightstreamer.configuration.log.subloggers.level" (list . "init.adapters" "INFO") }}/>
+  
   <!-- logging of license check phase -->
   <!-- at DEBUG level, check details and error details can be found in case
        of license check failure -->
@@ -267,7 +269,7 @@ Render the Lightstreamer logging configuration file
   <logger name="LightstreamerLogger.connections"{{ include "lightstreamer.configuration.log.subloggers.level" (list . "connections" "WARN") }}/>
 
   <!-- logging of issues related to TLS/SSL configuration and handshake management -->
-  <!-- at DEBUG level, details on the cipher suites are reported -->
+  <!-- at DEBUG level, details on the selected cipher suites are also reported -->
   <logger name="LightstreamerLogger.connections.ssl"{{ include "lightstreamer.configuration.log.subloggers.level" (list . "connections.ssl" "WARN") }}/>
 
   <!-- logging of client request interpretation issues -->
@@ -337,7 +339,7 @@ Render the Lightstreamer logging configuration file
 
   <!-- logging of updates to be sent to the clients -->
   <!-- at DEBUG level, all updates to be sent are dumped -->
-    <logger name="LightstreamerLogger.pump.upd"{{ include "lightstreamer.configuration.log.subloggers.level" (list . "pump.upd" "INFO") }}/>
+  <logger name="LightstreamerLogger.pump.upd"{{ include "lightstreamer.configuration.log.subloggers.level" (list . "pump.upd" "INFO") }}/>
 
   <!-- logging of management of messages received from the clients -->
   <!-- at DEBUG level, details of message processing are logged -->
@@ -363,7 +365,7 @@ Render the Lightstreamer logging configuration file
   <logger name="LightstreamerLogger.mpn.operations"{{ include "lightstreamer.configuration.log.subloggers.level" (list . "mpn.operations" "INFO") }}/>
 
   <!-- logging of mobile push notifications request processing;
-              requests include those from clients and those related to internal operations -->
+       requests include those from clients and those related to internal operations -->
   <!-- at INFO level, all request processing exit points and outcomes are dumped -->
   <!-- at DEBUG level, all request processing entry points are logged -->
   <!-- All logs related to client requests report the IP and port of the involved connection -->
@@ -419,8 +421,8 @@ Render the Lightstreamer logging configuration file
        depending on Edition and License Type. -->
   <!-- at DEBUG level, JMX connectors initialization details are logged. -->
   <logger name="LightstreamerLogger.monitoring"{{ include "lightstreamer.configuration.log.subloggers.level" (list . "monitoring" "INFO") }}/>
-      {{- end }} {{/* of .subLoggers */}}
-    {{- end }} {{/* of .lightstreamerLogger */}}
+      {{- end }}{{/* of .subLoggers */}}
+    {{- end }}{{/* of .lightstreamerLogger */}}
 
 
     {{ with .lightstreamerHealthCheck }}
@@ -433,7 +435,7 @@ Render the Lightstreamer logging configuration file
     All logs from this logger report the IP and port of the involved connection.
   -->
   <logger name="LightstreamerHealthCheck"{{ include "lightstreamer.configuration.log.level" (list . "INFO" "INFO") }}>
-      {{- include "lightstreamer.configuration.log.appender_ref" (list $.Values.logging.appenders .) | indent 4 }}
+  {{- include "lightstreamer.configuration.log.appender_ref" (list $.Values.logging.appenders .) }}
   </logger>
     {{- end }}
 
@@ -449,7 +451,7 @@ Render the Lightstreamer logging configuration file
   -->
   <logger name="LightstreamerProxyAdapters"{{ include "lightstreamer.configuration.log.level" (list . "INFO" "INFO") }}>
     <!--<appender-ref ref="LSRolling" />-->
-      {{- include "lightstreamer.configuration.log.appender_ref" (list $.Values.logging.appenders .) | indent 4 }}
+  {{- include "lightstreamer.configuration.log.appender_ref" (list $.Values.logging.appenders .) }}
   </logger>
     {{- end }}
 
@@ -458,7 +460,7 @@ Render the Lightstreamer logging configuration file
   <!--
     Log from third-party libraries used internally by the Server.
     All the log produced by these libraries is routed, by keeping the category names,
-    to the JDK's java.util.logging system first, then routed to Logback.
+    to the JDK{{"'"}}s java.util.logging system first, then routed to Logback.
     Hence, this log can be consumed by defining the loggers below.
 
     If any Adapter should log through the java.util.logging support
@@ -480,25 +482,25 @@ Render the Lightstreamer logging configuration file
   -->
     {{- with (get . "org.hibernate") }}
   <logger name="org.hibernate"{{ include "lightstreamer.configuration.log.level" (list . "WARN") }}>
-      {{- include "lightstreamer.configuration.log.appender_ref" (list $.Values.logging.appenders .) | indent 4 }}
+  {{- include "lightstreamer.configuration.log.appender_ref" (list $.Values.logging.appenders .) }}
   </logger>
     {{- end }}
-
     {{- with (get . "java.sql") }}
+
   <logger name="java.sql"{{ include "lightstreamer.configuration.log.level" (list . "WARN") }}>
-      {{- include "lightstreamer.configuration.log.appender_ref" (list $.Values.logging.appenders .) | indent 4 }}
+  {{- include "lightstreamer.configuration.log.appender_ref" (list $.Values.logging.appenders .) }}
   </logger>
     {{- end }}
-
     {{- with  (get . "org.jboss.logging") }}
+
   <logger name="org.jboss.logging"{{ include "lightstreamer.configuration.log.level" (list . "WARN") }}>
-      {{- include "lightstreamer.configuration.log.appender_ref" (list $.Values.logging.appenders .) | indent 4 }}
+  {{- include "lightstreamer.configuration.log.appender_ref" (list $.Values.logging.appenders .) }}
   </logger>
     {{- end }}
-
     {{- with  (get . "com.zaxxer.hikari") }}
+
   <logger name="com.zaxxer.hikari"{{ include "lightstreamer.configuration.log.level" (list . "INFO") }}>
-      {{- include "lightstreamer.configuration.log.appender_ref" (list $.Values.logging.appenders .) | indent 4 }}
+  {{- include "lightstreamer.configuration.log.appender_ref" (list $.Values.logging.appenders .) }}
   </logger>
     {{- end }}
 
@@ -508,64 +510,64 @@ Render the Lightstreamer logging configuration file
   -->
     {{- with  (get . "org.apache.http") }}
   <logger name="org.apache.http"{{ include "lightstreamer.configuration.log.level" (list . "ERROR") }}>
-      {{- include "lightstreamer.configuration.log.appender_ref" (list $.Values.logging.appenders .) | indent 4 }}
+  {{- include "lightstreamer.configuration.log.appender_ref" (list $.Values.logging.appenders .) }}
   </logger>
     {{- end }}
     {{- with (get . "com.github.markusbernhardt.proxy") }}
   <logger name="com.github.markusbernhardt.proxy"{{ include "lightstreamer.configuration.log.level" (list . "WARN") }}>
-      {{- include "lightstreamer.configuration.log.appender_ref" (list $.Values.logging.appenders .) | indent 4 }}
+  {{- include "lightstreamer.configuration.log.appender_ref" (list $.Values.logging.appenders .) }}
   </logger>
     {{- end }}
     {{- with (get . "org.eclipse.jetty") }}
   <logger name="org.eclipse"{{ include "lightstreamer.configuration.log.level" (list . "WARN") }}>
     <!-- jetty is embedded only for the JMX Tree, to host hawtio and jolokia servlets -->
-      {{- include "lightstreamer.configuration.log.appender_ref" (list $.Values.logging.appenders .) | indent 4 }}
+  {{- include "lightstreamer.configuration.log.appender_ref" (list $.Values.logging.appenders .) }}
   </logger>
     {{- end }}
     {{- with (get . "io.hawt") }}
   <logger name="io.hawt"{{ include "lightstreamer.configuration.log.level" (list . "WARN") }}>
-      {{- include "lightstreamer.configuration.log.appender_ref" (list $.Values.logging.appenders .) | indent 4 }}
+  {{- include "lightstreamer.configuration.log.appender_ref" (list $.Values.logging.appenders .) }}
   </logger>
     {{- end }}
     {{- with (get . "org.jolokia") }}
   <logger name="org.jolokia"{{ include "lightstreamer.configuration.log.level" (list . "WARN") }}>
     <!-- jolokia library log, internally consumed and reissued with this logger name -->
-      {{- include "lightstreamer.configuration.log.appender_ref" (list $.Values.logging.appenders .) | indent 4 }}
+  {{- include "lightstreamer.configuration.log.appender_ref" (list $.Values.logging.appenders .) }}
   </logger>
     {{- end }}
     {{- with (get . "com.turo") }}
   <logger name="com.turo"{{ include "lightstreamer.configuration.log.level" (list . "ERROR") }}>
-      {{- include "lightstreamer.configuration.log.appender_ref" (list $.Values.logging.appenders .) | indent 4 }}
+  {{- include "lightstreamer.configuration.log.appender_ref" (list $.Values.logging.appenders .) }}
   </logger>
     {{- end }}
     {{- with (get . "com.google") }}
   <logger name="com.google"{{ include "lightstreamer.configuration.log.level" (list . "ERROR") }}>
-      {{- include "lightstreamer.configuration.log.appender_ref" (list $.Values.logging.appenders .) | indent 4 }}
+  {{- include "lightstreamer.configuration.log.appender_ref" (list $.Values.logging.appenders .) }}
   </logger>
     {{- end }}
     {{- with (get . "io.netty") }}
   <logger name="io.netty"{{ include "lightstreamer.configuration.log.level" (list . "ERROR") }}>
-      {{- include "lightstreamer.configuration.log.appender_ref" (list $.Values.logging.appenders .) | indent 4 }}
+  {{- include "lightstreamer.configuration.log.appender_ref" (list $.Values.logging.appenders .) }}
   </logger>
     {{- end }}
     {{- with (get . "org.codehaus.janino") }}
   <logger name="org.codehaus.janino"{{ include "lightstreamer.configuration.log.level" (list . "WARN") }}>
-      {{- include "lightstreamer.configuration.log.appender_ref" (list $.Values.logging.appenders .) | indent 4 }}
+  {{- include "lightstreamer.configuration.log.appender_ref" (list $.Values.logging.appenders .) }}
   </logger>
     {{- end }}
     {{- with (get . "io.grpc") }}
   <logger name="io.grpc"{{ include "lightstreamer.configuration.log.level" (list . "WARN") }}>
-      {{- include "lightstreamer.configuration.log.appender_ref" (list $.Values.logging.appenders .) | indent 4 }}
+  {{- include "lightstreamer.configuration.log.appender_ref" (list $.Values.logging.appenders .) }}
   </logger>
     {{- end }}
     {{- with (get . "io.opencensus") }}
   <logger name="io.opencensus"{{ include "lightstreamer.configuration.log.level" (list . "WARN") }}>
-      {{- include "lightstreamer.configuration.log.appender_ref" (list $.Values.logging.appenders .) | indent 4 }}
+  {{- include "lightstreamer.configuration.log.appender_ref" (list $.Values.logging.appenders .) }}
   </logger>
     {{- end }}
     {{- with (get . "org.conscrypt") }}
   <logger name="org.conscrypt"{{ include "lightstreamer.configuration.log.level" (list . "ERROR") }}>
-      {{- include "lightstreamer.configuration.log.appender_ref" (list $.Values.logging.appenders .) | indent 4 }}
+  {{- include "lightstreamer.configuration.log.appender_ref" (list $.Values.logging.appenders .) }}
   </logger>
     {{- end }}
 
@@ -574,34 +576,34 @@ Render the Lightstreamer logging configuration file
   -->
     {{- with (get . "javax.management.remote") }}
   <logger name="javax.management.remote"{{ include "lightstreamer.configuration.log.level" (list . "ERROR") }}>
-      {{- include "lightstreamer.configuration.log.appender_ref" (list $.Values.logging.appenders .) | indent 4 }}
+  {{- include "lightstreamer.configuration.log.appender_ref" (list $.Values.logging.appenders .) }}
   </logger>
     {{- end }}
     {{- with (get . "javax.management.mbeanserver") }}
   <logger name="javax.management.mbeanserver"{{ include "lightstreamer.configuration.log.level" (list . "ERROR") }}>
-      {{- include "lightstreamer.configuration.log.appender_ref" (list $.Values.logging.appenders .) | indent 4 }}
+  {{- include "lightstreamer.configuration.log.appender_ref" (list $.Values.logging.appenders .) }}
   </logger>
     {{- end }}
     {{- with (get . "com.sun.jmx.remote") }}
   <logger name="com.sun.jmx.remote"{{ include "lightstreamer.configuration.log.level" (list . "ERROR") }}>
-      {{- include "lightstreamer.configuration.log.appender_ref" (list $.Values.logging.appenders .) | indent 4 }}
+  {{- include "lightstreamer.configuration.log.appender_ref" (list $.Values.logging.appenders .) }}
   </logger>
     {{- end }}
     {{- with (get . "javax.net.ssl") }}
   <logger name="javax.net.ssl"{{ include "lightstreamer.configuration.log.level" (list . "OFF") }}>
     <!-- this also requires that the JVM property javax.net.debug is set as an empty string (supported since java 9) -->
-      {{- include "lightstreamer.configuration.log.appender_ref" (list $.Values.logging.appenders .) | indent 4 }}
+  {{- include "lightstreamer.configuration.log.appender_ref" (list $.Values.logging.appenders .) }}
   </logger>
     {{- end }}
 
-  {{- end }} {{/* .loggers */}}
+  {{- end }}{{/* .loggers */}}
 
   <!-- Extra loggers -->
   {{- range $loggerName, $logger := .extraLoggers }}
   <logger name={{ $loggerName | quote }}{{ include "lightstreamer.configuration.log.level" $logger }}>
     {{- include "lightstreamer.configuration.log.appender_ref" (list $.Values.logging.appenders .) | indent 4 }}
   </logger>
-  {{- end }} {{/* .extraLoggers */}}
+  {{- end }}{{/* .extraLoggers */}}
 
   <!--
     Setting properties in the root logger is not needed, as all log
@@ -611,5 +613,5 @@ Render the Lightstreamer logging configuration file
   </root>
 
 </configuration>
-{{- end }} {{/* .Values.logging */}}
+{{- end }}{{/* .Values.logging */}}
 {{- end }}
