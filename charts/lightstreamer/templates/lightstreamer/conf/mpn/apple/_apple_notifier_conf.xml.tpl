@@ -179,9 +179,9 @@ limitations under the License.
       {{- end }}
    </app>
 
-    {{- end }} {{/* of if ($app).enabled */}}
-  {{- end }} {{/* of range .apps */}}
-  {{- end }} {{/* of if .apps */}}
-{{- end }} {{/* with Values.mpn.appleNotifierConfig */}}
+    {{- end }}{{/* of if ($app).enabled */}}
+  {{- end }}{{/* of range .apps */}}
+  {{- end }}{{/* of if .apps */}}
+{{- end }}{{/* with Values.mpn.appleNotifierConfig */}}
 </apple_notifier_conf>
 {{- end }}
