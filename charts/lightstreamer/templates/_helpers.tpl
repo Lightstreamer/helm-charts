@@ -430,7 +430,7 @@ Create the port reference for a server configuration.
 {{/*
 Render the keystore settings for the main configuration file.
 */}}
-{{- define "lightstreamer.configuration.keystore" -}}
+{{- define "lightstreamer.configuration.keystore" }}
 {{- $top := index . 0 -}}
 {{- $key := index . 1 -}}
 {{- $keyStore := required (printf "keystores.%s not defined" $key) (get $top $key) -}}
@@ -438,7 +438,7 @@ Render the keystore settings for the main configuration file.
   {{- if not (has $keyStore.type (list "JKS" "PKCS12" "PKCS11" ))}}
     {{ fail (printf "keystores.%s.type must be one of: \"JKS\", \"PKCS12\", \"PKCS11\"" $key) }}
   {{- end }}
-{{- end }}
+{{- end -}}
 <keystore{{- if not (quote $keyStore.type | empty) }} type="{{ $keyStore.type }}"{{- end }}>
 
     <!-- Specifies a path relative to the conf directory.
@@ -519,7 +519,7 @@ Render the <appender-ref> element.
   {{- if not (hasKey $top $appenderName) }}
     {{- fail (printf "loggers.appenders.%s not defined" $appenderName) }}
   {{- end }}
-<appender-ref ref={{ printf "%s%s" "LS" (title $appenderName) | quote }}/>
+    <appender-ref ref={{ printf "%s%s" "LS" (title $appenderName) | quote }} />
 {{- end }}
 {{- end }}
 
@@ -897,7 +897,7 @@ Render the key/value record evaluator settings for the Lightstreamer Kafka Conne
 
      This parameter takes precedence over the homologous
      "record.key/value.evaluator.schema.registry.enable" parameter: if a local schema path
-     is set, it is used for deserialization even when the Schema Registry is enabled. -->     
+     is set, it is used for deserialization even when the Schema Registry is enabled. -->
 {{- if $evaluator.localSchemaFilePathRef }}
   {{- $localSchema := required (printf "connectors.kafkaConnector.localSchemaFiles.%s not defined" $evaluator.localSchemaFilePathRef ) (get $localSchemaFiles $evaluator.localSchemaFilePathRef) }}
 <param name="record.{{ $keyOrValue }}.evaluator.schema.path">{{ include "lightstreamer.kafka-connector.schemas.dir.name" . }}/{{ $evaluator.localSchemaFilePathRef }}/{{ required (printf "connectors.kafkaConnector.localSchemaFiles.%s.key must be set" .) $localSchema.key }}</param>
@@ -1196,7 +1196,7 @@ Validate all the adapter set configurations, ensuring that:
           {{- printf "Either specify \"inProcessDataAdapter\" or \"proxyDataAdapter\" in adapters.%s.dataProviders.%s " $adapterName $dataProviderKey | fail }}
         {{- end }}
       {{- end }}
-    {{- end }} {{/* of $dataProviders */}}
+    {{- end }}{{/* of $dataProviders */}}
     {{- if $enabledDataProviders | empty }}
       {{- fail (printf "At least one enabled data provider must be defined for adapters.%s" $adapterName) }}
     {{- end }}
@@ -1206,7 +1206,7 @@ Validate all the adapter set configurations, ensuring that:
       {{- include "lightstreamer.adapters.validateProvisioning" (list $ $adapterName $adapterSet) }}
     {{- end }}
 
-  {{- end }} {{/* of $adapterSet.enabled */}}
+  {{- end }}{{/* of $adapterSet.enabled */}}
 {{- end }}
 {{- end }}
 
@@ -1370,7 +1370,8 @@ Render the <authentication_pool> block for the in-process Metadata Adapter.
      through the optional <max_pending_requests> subelement
      (if set <= 0, it poses no limitation; this is also the default).
      It is also possible to enforce a timeout check on the asynchronous
-     requests, to prevent a buggy Adapter that never yields response to
+     requests, through the optional <task_timeout_millis> subelement,
+     to prevent a buggy Adapter that never yields response to
      some requests from causing a memory leak. The checks are done lazily
      (if set <= 0, no check will be done; this is also the default).
      The optional <max_queue> subelement is also available, with meaning
@@ -1414,7 +1415,8 @@ Render the <messages_pool> block for the in-process Metadata Adapter.
      through the optional <max_pending_requests> subelement
      (if set <= 0, it poses no limitation; this is also the default).
      It is also possible to enforce a timeout check on the asynchronous
-     requests, to prevent a buggy Adapter that never yields response to
+     requests, through the optional <task_timeout_millis> subelement,
+     to prevent a buggy Adapter that never yields response to
      some requests from causing a memory leak. The checks are done lazily
      (if set <= 0, no check will be done; this is also the default).
      The optional <max_queue> subelement is also available, with meaning
@@ -2258,16 +2260,21 @@ Render the notification parameters for the Proxy Metadata Adapter.
 -->
   {{- end }}
 
-<!-- Optional when "notify_user_on_disconnection" is not supplied;
-     mandatory if "notify_user_on_disconnection" is send_code;
-     otherwise forbidden.
+<!-- Optional, mandatory or forbidden depending on the setting of
+     "notify_user_on_disconnection":
+     - mandatory if send_code;
+     - forbidden if fail or force_retry;
+     - optional if not defined.
      An integer to be supplied as a custom error code by notifyUser,
      through a CreditsException, when the request is being refused
-     because of the unavailability of the Remote Metadata Adapter.
+     because of the unavailability of the Remote Metadata Adapter
+     and "notify_user_on_disconnection" is send_code.
      The code must be zero or negative, as positive codes are reserved
      by the Server.
-     Default: no code will be used, hence "notify_user_on_disconnection"
-     will be set as fail. -->
+     If "notify_user_on_disconnection" is not defined, its value will be
+     determined by this setting:
+     - if defined, "notify_user_on_disconnection" will be set to send_code;
+     - if not defined, "notify_user_on_disconnection" will be set to fail. -->
   {{- $disconnectionCodeMandatory := eq $proxy.notifyUserOnDisconnection "send_code" }}
   {{- if not (quote $proxy.notifyUserDisconnectionCode | empty) }}
     {{- if (has $proxy.notifyUserOnDisconnection (list "force_retry" "fail")) }}
@@ -2542,8 +2549,8 @@ Render the custom initialization parameters for the in-process Data Adapter.
   {{- end }}
 {{- else }}
 
-    Below are configurations of sample parameters, meant to be handled
-    by the specified Data Adapter. -->
+     Below are configurations of sample parameters, meant to be handled
+     by the specified Data Adapter. -->
 
 <!-- Optional. Sample log configuration; the path is relative to <install_dir>. -->
 <!--
