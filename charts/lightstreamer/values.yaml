@@ -562,7 +562,7 @@ license:
       features:
 
         # -- Mandatory. Mobile Push Notifications.
-        enableMpn: true
+        enableMpn: false
 
         # -- Mandatory. Max message rate (downstream).
         # Possible values:
@@ -1118,7 +1118,7 @@ servers:
       # Note, however, that the underlying Security Provider may ignore this
       # setting (possibly depending on the protocol version in use).
       # If not specified, the maximum time is decided by the underlying
-      # Security Provider. For the default SunJSSE, it is `86400` seconds, u
+      # Security Provider. For the default SunJSSE, it is `86400` seconds,
       # unless configured through the `jdk.tls.server.sessionTicketTimeout` JVM
       # property.
       tlsSessionTimeoutSeconds:
@@ -1242,7 +1242,7 @@ globalSocket:
   # part separately.
   # For a request over a WebSocket, the limit applies to the request message
   # payload.
-  # If set to an empty or `null' value, the check is suppressed.
+  # If set to an empty, `null`, or `0` value, no limit is posed.
   requestLimit: 50000
 
   # -- Optional. Longest operation time accepted while writing data on a socket.
@@ -1517,6 +1517,9 @@ logging:
     # In other words, for these logger, the Server uses the level setting
     # as a trick to configure the frequency of monitoring statistics logs,
     # but the log lines are always issued at `INFO` level.
+    # As a consequence, also DEBUG and TRACE settings should be considered as
+    # production-compliant settings, as they only affect INFO log frequency,
+    # but with a predefined, limited frequency.
     #
     # When resampling is in place, note that, for each displayed sample, values
     # that are supposed to be averaged over a timeframe still refer to the
@@ -1623,7 +1626,8 @@ logging:
 
         # -- Optional. Logging of issues related to TLS/SSL configuration and
         # handshake management.
-        # At `DEBUG` level, details on the cipher suites are reported.
+        # At `DEBUG` level, details on the selected cipher suites are also
+        # reported.
         connections.ssl: WARN
 
         # -- Optional. Logging of client request interpretation issues.
@@ -2525,11 +2529,11 @@ management:
   #   }
   #
   # Note that the "disabled" flag is available only for Adapters based on the
-  # SDK for Java In-process Adapters version 9.0.0 and above. All the other
-  # Adapters are always reported as "enabled". The latter includes all Remote
-  # Adapters, also when handled by a Robust Proxy Adapter. Hence, a Robust Proxy
-  # Adapter currently disconnected from the Remote counterpart will still be
-  # reported as "enabled".
+  # SDK for Java In-process Adapters version 9.0.0 and above (a.k.a. v9+). All
+  # the other Adapters are always reported as "enabled". The latter includes all 
+  # Remote Adapters, also when handled by a Robust Proxy Adapter. Hence, a 
+  # Robust Proxy Adapter currently disconnected from the Remote counterpart will 
+  # still be reported as "enabled".
   # Support for clustering is an optional feature, available depending on
   # Edition and License Type.
   readinessCheck:
@@ -4066,14 +4070,16 @@ adapters:
         # field lists on the Metadata Adapter side.
         # With this flag set at `true`, upon a subscription request, the
         # received "group id" and "schema name" will be considered as
-        # space-separated lists of the actual item and field names.
+        # space-separated lists of the actual item and field names (but for
+        # empty names, which will be refused).
         # This assumption may or may not be correct. In case the requests of the
         # old Client used to be handled by a LiteralBasedProvider or equivalent,
         # this assumption is correct and the backward compatibility is ensured.
         # Otherwise, it is up to the integrator to ensure that the subscriptions
         # will be handled correctly.
-        # Note that the same holds for subscription requests from old clients
-        # targeted to a session that refers to this new Metadata Adapter.
+        # Note that the same restrictions hold, in general, for subscription
+        # requests expressed in TLCP 2.5.x or an earlier protocol and targeted
+        # to an existing session that refers to this old Metadata Adapter.
         enableSupportForLiteralBasedSubscriptions: true
 
         # -- Optional. Enables backward compatibility of new Clients with an
@@ -4081,8 +4087,8 @@ adapters:
         # Only used if the Metadata Adapter leverages the old callback-based
         # Java In-Process Adapter SDK.
         # If set to `true`, causes the Server to accept session creation
-        # requests expressed in TLCP 2.6.0 or later and targeted to this
-        # Metadata Adapter.
+        # requests expressed in TLCP 2.6 or later and targeted to this  Metadata
+        # Adapter.
         # In fact, such requests are otherwise refused, because of the
         # incompatibility between subscription specifications, which are based
         # on item and field lists on the client side and on "group ids" and
@@ -4097,8 +4103,9 @@ adapters:
         # correct and the backward compatibility is ensured. Otherwise, it is up
         # to the integrator to ensure that the subscriptions will be handled
         # correctly.
-        # Note that the same holds for subscription requests from new clients
-        # targeted to a session that refers to this old Metadata Adapter.
+        # Note that the same restrictions hold, in general, for subscription
+        # requests expressed in TLCP 2.6 and targeted to an existing session
+        # that refers to this old Metadata Adapter.
         enableSupportForTLCP26Subscription: true
 
         # -- Optional. Configures the specific `AUTHENTICATION` thread pool,
@@ -4320,7 +4327,7 @@ adapters:
         # -- Optional. Enables backward compatibility of new Clients with this
         # Proxy Adapter.
         # If set to `true`, causes the Server to accept session creation
-        # requests expressed in TLCP 2.6.0 or later and targeted to this Proxy
+        # requests expressed in TLCP 2.6 or later and targeted to this Proxy
         # Metadata Adapter (which leverages the old callback-based Java In-
         # Process Adapter SDK). In fact, such requests are otherwise refused,
         # because of the incompatibility between subscription specifications,
@@ -4336,8 +4343,9 @@ adapters:
         # LiteralBasedProvider or equivalent, this assumption is correct and the
         # backward compatibility is ensured. Otherwise, it is up to the
         # integrator to ensure that the subscriptions will be handled correctly.
-        # Note that the same holds for subscription requests from new clients
-        # targeted to a session that refers to this old Metadata Adapter.
+        # Note that the same restrictions hold, in general, for subscription
+        # requests expressed in TLCP 2.6 and targeted to an existing session
+        # that refers to this old Metadata Adapter.
         enableSupportForTLCP26Subscription: true
 
         # -- Optional. Configures the specific `AUTHENTICATION` thread pool,
