@@ -41,7 +41,7 @@ Render the Hibernate configuration file for the MPN module
       {{- if not (quote .dialect | empty) }}
     <property name="dialect">{{ .dialect }}</property>
       {{- end }}
-    {{- end }} {{/* of .connection */}}
+    {{- end }}{{/* of .connection */}}
 
     {{- range $propertyKey, $propertyValue := .optionalConfiguration }}
       {{- if not (quote $propertyValue )}}
@@ -59,7 +59,7 @@ Render the Hibernate configuration file for the MPN module
     <mapping file="../../conf/mpn/Device.hbm.xml"/>
     <mapping file="../../conf/mpn/Subscription.hbm.xml"/>
     <mapping file="../../conf/mpn/SubscriptionItem.hbm.xml"/>
-  {{- end }} {{/* with Values.mpn.hibernateConfig */}}
+  {{- end }}{{/* with Values.mpn.hibernateConfig */}}
 
   </session-factory>
 
