@@ -19,7 +19,7 @@ Render the Lightstreamer configuration file.
 */}}
 {{- define "lightstreamer.configuration" -}}
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- Do not remove this line. File tag: server_conf-APV-8.0.0 b1. -->
+<!-- Do not remove this line. File tag: server_conf-APV-8.0.0.alpha.1. -->
 
 <lightstreamer_conf>
 
@@ -69,9 +69,9 @@ Render the Lightstreamer configuration file.
   HTTP/HTTPS SERVER CONFIGURATION
   ===============================
 -->
-{{- include "lightstreamer.configuration.servers.validateAllServers" . -}}
+{{- include "lightstreamer.configuration.servers.validateAllServers" . }}
 {{- range $serverKey, $server :=.Values.servers }}
-  {{- if $server.enabled }} {{/* The enabled flag is consolidated in validateAllServers */}}
+  {{- if $server.enabled }}{{/* The enabled flag is consolidated in validateAllServers */}}
 
     <!-- Optional and cumulative (but at least one from <http_server> and
          <https_server> should be defined). HTTP server socket configuration.
@@ -101,7 +101,7 @@ Render the Lightstreamer configuration file.
         -->
   {{- end }}
 
-       <!-- Optional. Provides meta-information on how this listening socket
+        <!-- Optional. Provides meta-information on how this listening socket
              will be used, according with the deployment configuration.
              This can inform the Server of a restricted set of requests expected
              on the port, which may improve the internal backpressure mechanisms.
@@ -178,7 +178,7 @@ Render the Lightstreamer configuration file.
                  lines for the specified field name on the HTTP request header
                  and to copy them to the HTTP response header.
                  The "name" attribute is mandatory; a final ":" is optional.
-                 The value should be left empty. -->
+                 The element value should be left empty. -->
     {{- range $index, $echo := (.responseHttpHeaders).echo }}
             <echo name={{ required (printf "servers.%s.responseHttpHeaders.echo[%d] must be set" $serverKey $index) $echo | quote }} />
     {{- else }}
@@ -189,6 +189,7 @@ Render the Lightstreamer configuration file.
             <!-- Optional and cumulative. Requests to add to the HTTP response
                  header a line with the specified field name and value.
                  The "name" attribute is mandatory; a final ":" is optional.
+                 The element value can be empty, if needed.
                  The suggested setting for "X-Accel-Buffering" may help to enable
                  streaming support when proxies of several types are involved. -->
     {{- range $index, $add:= $addHeaders }}
@@ -357,7 +358,7 @@ Render the Lightstreamer configuration file.
              Instructions on how to setup a JKS keystore are provided in the
              TLS/SSL Certificates document. -->
       {{- with required (printf "servers.%s.sslConfig.keystoreRef must be set" $serverKey) .keystoreRef }}
-        {{- include "lightstreamer.configuration.keystore" (list $.Values.keystores .)  | indent 8 }}
+        {{- include "lightstreamer.configuration.keystore" (list $.Values.keystores .)  | nindent 8 -}}
       {{- end }}
 
       {{- if and .allowCipherSuites .removeCipherSuites }}
@@ -406,7 +407,7 @@ Render the Lightstreamer configuration file.
              logger at DEBUG level. -->
       {{- range $index, $cipherSuite := .removeCipherSuites }}
         <remove_cipher_suites>{{ required (printf "servers.%s.sslConfig.removeCipherSuites[%d] must be set" $serverKey (int $index)) $cipherSuite }}</remove_cipher_suites>
-      {{- else }}             
+      {{- else }}
         <!--
         <remove_cipher_suites>TLS_RSA_</remove_cipher_suites>
         -->
@@ -443,7 +444,7 @@ Render the Lightstreamer configuration file.
         <!--
         <enforce_server_cipher_suite_preference order="JVM">Y</enforce_server_cipher_suite_preference>
         -->
-      {{- end }} 
+      {{- end }}
 
         <!-- Optional. If Y, causes any client-initiated TLS renegotiation request
              to be refused by closing the connection. This policy may be evaluated
@@ -463,7 +464,7 @@ Render the Lightstreamer configuration file.
       {{- $removeProtocols := kindIs "invalid" .removeProtocols | ternary (list "SSL" "TLSv1$" "TLSv1.1") .removeProtocols }}
       {{- if and .allowProtocols $removeProtocols }}
         {{ printf "servers.%s.sslConfig.allowProtocols and servers.%s.sslConfig.removeProtocols cannot be used together" $serverKey $serverKey | fail }}
-      {{- end }}            
+      {{- end }}
 
         <!-- Optional and cumulative, but forbidden if <remove_protocols> is used.
              Specifies one or more protocols allowed for the TLS/SSL interaction,
@@ -504,7 +505,7 @@ Render the Lightstreamer configuration file.
         <!--
         <remove_protocols>SSL</remove_protocols>
         -->
-      {{- end }}             
+      {{- end }}
 
         <!-- Optional. Instructs the underlying Security Provider on whether to use
              stateless (when Y) or stateful (when N) session resumption on this port,
@@ -681,7 +682,8 @@ Render the Lightstreamer configuration file.
          For an HTTP POST request, the limit applies to the header part and the
          body part separately.
          For a request over a WebSocket, the limit applies to the request
-         message payload. -->
+         message payload.
+         If missing or 0, no limit is posed. -->
   {{- if not (quote .requestLimit | empty) }}
     <request_limit>{{ int .requestLimit }}</request_limit>
   {{- else }}
@@ -706,14 +708,31 @@ Render the Lightstreamer configuration file.
 
     <!-- Optional. Enabling the use of the full HTTP 1.1 syntax for all the
          responses, upon HTTP 1.1 requests. Can be one of the following:
-         - Y: HTTP 1.1 is always used, when possible.
-         - N: HTTP 1.0 is always used; this is possible for all HTTP requests,
-              but it will prevent WebSocket support.
-         - AUTO: HTTP 1.0 is used, unless HTTP 1.1 is required in order to
-                 support specific response features.
+         - Y: HTTP 1.1 is always used in responses to HTTP 1.1 requests.
+         - N: HTTP 1.1 is never used in responses.
+              If HTTP 1.0 is enabled, it will be used also for HTTP 1.1
+              requests; this is always possible, but it will prevent
+              WebSocket support. Otherwise the requests will be refused.
+         - AUTO: HTTP 1.0, if enabled, is used in response also for
+                 HTTP 1.1 requests, unless HTTP 1.1 is required in order
+                 to support specific response features.
+         Note: Anyway, HTTP 1.1 will be used for error responses upon any
+         parsing or support issue related with the http version.
          Default: Y. -->
     <!--
     <use_http_11>AUTO</use_http_11>
+    -->
+
+    <!-- Optional. Enabling the support for HTTP 1.0.
+         Can be one of the following:
+         - Y: HTTP 1.0 is supported.
+         - N: HTTP 1.0 is not supported and all HTTP 1.0 requests will be
+              refused. Likewise, it will never be used also upon HTTP 1.1
+              requests.
+         See also <use_http_11>.
+         Default: Y. -->
+    <!--
+    <enable_http_10>N</enable_http_10>
     -->
 
     <!-- Optional. WebSocket support configuration. The support is enabled
@@ -782,7 +801,7 @@ Render the Lightstreamer configuration file.
   {{- end }}
 
     </websocket>
-{{- end }} {{/* of .Values.globalSocket */}}
+{{- end }}{{/* of .Values.globalSocket */}}
 
 <!--
   ======================
@@ -821,7 +840,7 @@ Render the Lightstreamer configuration file.
               Adapter implementation, but can be enforced by setting
               <forward_cookies> to N.
          Default: Y. -->
-  {{- if not (quote .enableProtectedJs | empty ) }}   
+  {{- if not (quote .enableProtectedJs | empty ) }}
     <use_protected_js>{{ .enableProtectedJs | ternary "Y" "N" }}</use_protected_js>
   {{- else }}
     <!--
@@ -906,9 +925,9 @@ Render the Lightstreamer configuration file.
       {{- range $key, $value := .allowAccessFrom }}
         {{- if ($value).enabled }}
           {{- $renderAllowAccessExamples = false }}
-          {{- $scheme := required (printf "security.crossDomainPolicy.allowAccessFrom.%s.scheme must be set" $key) $value.scheme }} 
-          {{- $host := required (printf "security.crossDomainPolicy.allowAccessFrom.%s.host must be set" $key) $value.host }} 
-          {{- $port := required (printf "security.crossDomainPolicy.allowAccessFrom.%s.port must be set" $key) $value.port }} 
+          {{- $scheme := required (printf "security.crossDomainPolicy.allowAccessFrom.%s.scheme must be set" $key) $value.scheme }}
+          {{- $host := required (printf "security.crossDomainPolicy.allowAccessFrom.%s.host must be set" $key) $value.host }}
+          {{- $port := required (printf "security.crossDomainPolicy.allowAccessFrom.%s.port must be set" $key) $value.port }}
         <allow_access_from scheme={{ $scheme | quote }} host={{ $host | quote }} port={{ $port | quote }} />
         {{- end }}
      {{- end }}
@@ -928,11 +947,11 @@ Render the Lightstreamer configuration file.
         <!--
         <allow_access_from scheme="*" host="2001:0db8:aaaa::dddd:eeee:0" port="*" />
         -->
-      {{- end }}             
+      {{- end }}
 
     </cross_domain_policy>
     {{- end }}
-  {{- end }} {{/* of .crossDomainPolicy */}}
+  {{- end }}{{/* of .crossDomainPolicy */}}
 
     <!-- Optional and cumulative. Origin domain or subdomain to be allowed
          by the browsers to access data on HTML pages supplied by this Server.
@@ -990,7 +1009,7 @@ Render the Lightstreamer configuration file.
     <server_tokens>MINIMAL</server_tokens>
     -->
   {{- end }}
-{{- end }} {{/* of .Values.security */}}
+{{- end }}{{/* of .Values.security */}}
 
 <!--
   ====================================
@@ -1062,7 +1081,7 @@ Render the Lightstreamer configuration file.
          threshold on a pool, a warning is logged. Note that warning messages
          can be issued repeatedly. A 0 value disables the check.
          Default: 10000. -->
-    {{- if not (quote .asyncProcessingThresholdMillis | empty) }} 
+    {{- if not (quote .asyncProcessingThresholdMillis | empty) }}
     <async_processing_threshold_millis>{{ int .asyncProcessingThresholdMillis }}</async_processing_threshold_millis>
     {{- else }}
     <async_processing_threshold_millis>60000</async_processing_threshold_millis>
@@ -1076,7 +1095,7 @@ Render the Lightstreamer configuration file.
          repeatedly. A 0 value disables the check.
          Default: 10000. -->
   {{- if not (quote .maxTaskWaitMillis | empty) }}
-    <max_task_wait_millis>{{ int .maxTaskWaitMillis }}</max_task_wait_millis>  
+    <max_task_wait_millis>{{ int .maxTaskWaitMillis }}</max_task_wait_millis>
   {{- else }}
     <!--
     <max_task_wait_millis>0</max_task_wait_millis>
@@ -1229,8 +1248,7 @@ Render the Lightstreamer configuration file.
         {{- if or $rmiPortEnableSsl $rmiDataPortEnableSsl }}
           {{- with required (printf "management.jmx.rmiConnector.sslConfig must be set") .sslConfig }}
             {{- with required "management.jmx.rmiConnector.sslConfig.keystoreRef must be set" .keystoreRef }}
-              {{- include "lightstreamer.configuration.keystore" (list $.Values.keystores .) | indent 12 }}
-  
+              {{- include "lightstreamer.configuration.keystore" (list $.Values.keystores .) | nindent 12 -}}
             {{- end }}
 
             {{- if and .allowCipherSuites .removeCipherSuites }}
@@ -1251,8 +1269,8 @@ Render the Lightstreamer configuration file.
             <allow_cipher_suite>........</allow_cipher_suite>
             -->
             <!--
-            <allow_cipher_suite>........</allow_cipher_suite>         
-            -->   
+            <allow_cipher_suite>........</allow_cipher_suite>
+            -->
             {{- end }}
 
             <!-- Optional and cumulative, but forbidden if <allow_cipher_suite> is used.
@@ -1265,7 +1283,7 @@ Render the Lightstreamer configuration file.
             {{- else }}
             <!--
             <remove_cipher_suites>TLS_RSA_</remove_cipher_suites>
-            -->          
+            -->
             {{- end }}
 
             <!-- Optional. Determines which side should express the preference when
@@ -1273,16 +1291,15 @@ Render the Lightstreamer configuration file.
                  (in case TLS/SSL is enabled for part or all the communication).
                  See notes for <enforce_server_cipher_suite_preference> under <https_server>.
                  Default: N. -->
-          {{- $order := (.enforceServerCipherSuitePreference).order | default "JVM" }}
-          {{- $enabled := not (eq (.enforceServerCipherSuitePreference).enabled false) }}
-          {{- if not (mustHas $order (list "JVM" "config")) }}
-            {{- fail (printf "management.jmx.rmiConnector.sslConfig.enforceServerCipherSuitePreference must be one of: \"JVM\", \"config\"") }}
-          {{- end }}
-          {{- if and $enabled (eq $order "config") }}
-            {{- if not .allowCipherSuites }}
-              {{- fail "management.jmx.rmiConnector.sslConfig.enforceServerCipherSuitePreference.order cannot be set to 'config' if management.jmx.rmiConnector.sslConfig.allowCipherSuites is not specified" }}            
-            {{- end }}
-          {{- end }}
+            {{- $enabled := not (eq (.enforceServerCipherSuitePreference).enabled false) }}
+            {{- if $enabled }}
+              {{- $order := (.enforceServerCipherSuitePreference).order | default "JVM" }}
+              {{- if not (mustHas $order (list "JVM" "config")) }}
+                {{- fail (printf "management.jmx.rmiConnector.sslConfig.enforceServerCipherSuitePreference must be one of: \"JVM\", \"config\"") }}
+              {{- end }}
+              {{- if and (eq $order "config") (not .allowCipherSuites) }}
+                {{- fail "management.jmx.rmiConnector.sslConfig.enforceServerCipherSuitePreference.order cannot be set to 'config' if management.jmx.rmiConnector.sslConfig.allowCipherSuites is not specified" }}
+              {{- end }}
             <enforce_server_cipher_suite_preference order={{ $order | quote }}>{{ $enabled | ternary "Y" "N" }}</enforce_server_cipher_suite_preference>
             {{- else }}
             <!--
@@ -1306,7 +1323,7 @@ Render the Lightstreamer configuration file.
             -->
             <!--
             <allow_protocol>TLSv1.3</allow_protocol>
-            -->            
+            -->
             {{- end }}
 
             {{- if .removeProtocols }}
@@ -1319,9 +1336,9 @@ Render the Lightstreamer configuration file.
               {{- range $index, $protocol := .removeProtocols }}
             <remove_protocols>{{ required (printf "management.jmx.rmiConnector.sslConfig.removeProtocols[%d] must be set" (int $index)) $protocol }}</remove_protocols>
               {{- end }}
-            {{- end }} {{/* of .removeProtocols */}}
-          {{- end }} {{/* of .sslConfig */}}
-        {{- end }} {{/* of .port.enableSsl (.dataPort).enableSsl */}}
+            {{- end }}{{/* of .removeProtocols */}}
+          {{- end }}{{/* of .sslConfig */}}
+        {{- end }}{{/* of .port.enableSsl (.dataPort).enableSsl */}}
 
             <!-- Optional. Enabling of the RMI Connector access without credentials.
                  Can be one of the following:
@@ -1345,11 +1362,14 @@ Render the Lightstreamer configuration file.
           {{- end }}
         {{- else}}
             <!--
+            <user id="put_your_jmx_user_here" password="put_your_jmx_password_here" />
+            -->
+            <!--
             <user id="other_user" password="other_password" />
             -->
         {{- end }}
       {{- end }}
-    {{- end }} {{/* of .rmiConnector */}}
+    {{- end }}{{/* of .rmiConnector */}}
 
         </rmi_connector>
 
@@ -1431,7 +1451,7 @@ Render the Lightstreamer configuration file.
         <disable_long_list_properties>N</disable_long_list_properties>
         -->
     {{- end }}
-  {{- end }} {{/* of .jmx */}}
+  {{- end }}{{/* of .jmx */}}
 
     </jmx>
 
@@ -1448,7 +1468,7 @@ Render the Lightstreamer configuration file.
               in other ways. The provided installation scripts also close
               the Server without resorting to the "stop" script.
          Default: N. -->
-  {{- if not (quote .enableStoppingServiceCheck | empty) }}   
+  {{- if not (quote .enableStoppingServiceCheck | empty) }}
     <ensure_stopping_service>{{ .enableStoppingServiceCheck | ternary "Y" "N" }}</ensure_stopping_service>
   {{- else }}
     <!--
@@ -1456,13 +1476,13 @@ Render the Lightstreamer configuration file.
     -->
   {{- end }}
 
-    {{- with required "management.dashboard must be set" .dashboard }}
-      {{- $_ := set . "enabled" (not (eq .enabled false)) }}
-      {{- if .enabled }}
+  {{- with required "management.dashboard must be set" .dashboard }}
+    {{- $_ := set . "enabled" (not (eq .enabled false)) }}
+    {{- if .enabled }}
 
-    <!-- Optional. Configuration of the Monitoring Dashboard.
+    <!-- Optional.
          The Dashboard is a webapp whose pages are embedded in Lightstreamer
-         Server and supplied by the internal web server. The main page has    
+         Server and supplied by the Internal Web Server. The main page has
          several tabs, which provide basic monitoring statistics in graphical
          form; the last one shows the newly introduced JMX Tree,
          which enables JMX data view and management from the browser.
@@ -1474,8 +1494,8 @@ Render the Lightstreamer configuration file.
          browser. We recommend configuring the credentials and protecting them
          by making the Monitoring Dashboard only available on https server
          sockets through the settings below. Further restrictions can be
-         applied to the JMX Tree only. See PRODUCTION_SECURITY_NOTES.TXT for
-         a full check-list.
+         applied to the JMX Tree only. See the security notes in
+         GETTING_STARTED.TXT for a full check-list.
          Note that basic monitoring statistics are also available to any
          Lightstreamer application; in fact, an instance of a special internal
          monitoring Data Adapter can be embedded in any custom Adapter Set,
@@ -1485,140 +1505,7 @@ Render the Lightstreamer configuration file.
          Data Adapter. On the other hand, access restrictions to a monitoring
          Data Adapter instance embedded in a custom Adapter Set is only managed
          by the custom Metadata Adapter included. -->
-    <dashboard>    
-
-        {{- with required "management.dashboard.jmxTree must be set" .jmxTree }}
-
-        <!-- Optional. Enabling of the requests for the JMX Tree page, which is
-             part of the Monitoring Dashboard.
-             This page, whose implementation is based on the "hawtio" library,
-             enables JMX data view and management, including the Server shutdown
-             operation, from the browser.
-             Can be one of the following:
-             - Y: the Server supports requests for JMX Tree pages, though further
-                  fine-grained restrictions may also apply;
-             - N: the Server ignores requests for JMX Tree pages, regardless of
-                  the credentials supplied and the server socket in use; the
-                  Dashboard tab will just show a "disabled page" notification.
-             Default: N. -->
-          {{- $jmxTreeEnabled := not (eq .enabled false) }}
-          <jmxtree_enabled>{{ $jmxTreeEnabled | ternary "Y" "N" }}</jmxtree_enabled>
-
-          {{- if $jmxTreeEnabled }}
-            {{- with .sessionMbeans }}
-
-        <!-- Optional (only effective if <jmxtree_enabled> is Y).
-             Puts a limit to the support in the JMX Tree page of session-related
-             mbeans, the ones identified by type="Session", which are one per Session.
-             The support for session-related mbeans in the JMX Tree page can pose
-             a significant overload, especially on the browser and the network,
-             when many sessions are active. For this reason, the default value is low.
-             Only non-negative numbers are allowed, otherwise the default is applied.
-             Configuring unlimited support is not allowed.
-             This is the server-side limit. However, the JMX Tree page requests its own
-             limit, possibly lower, that can be set by interacting with the page.
-             The limit specified by the page upon loading is determined by the optional
-             "initial" attribute. Anyway, the applied limit is bound by the server-side
-             upper limit. The attribute{{"'"}}s default is 100 (unless bound by the server-side
-             upper limit as well).
-             Note that, by default, the creation of session-related mbeans is also
-             disabled in the first place. See <disable_session_mbeans> under <jmx>.
-             Default: 100. -->
-              {{- $maxSessionMbeans := int ((quote .max | empty) | ternary 100 .max) }}
-              {{- $initialSessionMbeans := int ((quote .initial | empty) | ternary 100 .initial) }}
-        <jmxtree_max_session_mbeans initial="{{ $initialSessionMbeans }}">{{ $maxSessionMbeans }}</jmxtree_max_session_mbeans>
-            {{- end }} {{/* of. sessionMbeans */}}
-
-            {{- with required ("management.dashboard.jmxTree.hawtio must be set") .hawtio }}
-
-        <!-- Mandatory if <jmxtree_enabled> is Y.
-             Configuration of the implementation of the JMX Tree, which is based
-             on an embedded "hawtio" service. -->
-        <hawtio>
-
-            <!-- Mandatory if <jmxtree_enabled> is Y.
-                 Listening port to be opened by the hawtio service.
-                 This port is only used internally to communicate with the hawtio
-                 service. It only accepts requests from the local host, but it
-                 should not be made accessible from outside the host anyway. -->
-            <internal_port>{{ int (required ("management.dashboard.jmxTree.hawtio.internalPort must be set") .internalPort)}}</internal_port>
-
-              {{- with .mBeanRefreshMillis }}
-
-            <!-- Optional.
-                 Puts a lower limit to the refresh time applied by the hawtio front-end
-                 to update the properties of the MBean currently displayed.
-                 Only positive numbers are allowed, otherwise the default is applied.
-                 Disabling the refresh is not supported.
-                 This is the server-side limit. However, the JMX Tree page specifies
-                 its own refresh time, possibly longer, that can be set by interacting
-                 with the page. The time specified by the page upon loading is determined
-                 by the optional "initial" attribute. Anyway, the applied refresh time
-                 is bound by the server-side lower limit. The attribute{{"'"}}s default is 5000
-                 (unless bound by the server-side lower limit as well).
-                 Default: 5000. -->
-                {{- $minMbeanRefreshTime := int ((quote .min | empty) | ternary 5000 .min) }}
-                {{- $initialMbeanRefreshTime := int ((quote .initial | empty) | ternary 5000 .initial) }}
-            <min_mbean_refresh_millis initial="{{ $initialMbeanRefreshTime }}">{{ $minMbeanRefreshTime }}</min_mbean_refresh_millis>
-              {{- end }} {{/* of .mBeanRefreshMillis */}}
-
-        </hawtio>
-            {{- end }} {{/* of .hawtio */}}
-
-            {{- if .additionalDomains }}
-
-        <!-- Optional and cumulative (but ineffective if "jmxtree_enabled"
-             is set to "N").
-             Requests specific domains of JMX MBeans to be added to the JMX Tree.
-             This allows MBeans available in the JVM (provided by either
-             in-process Adapters, or third-party libraries, or the JVM itself)
-             to be displayed in the JMX Tree. In fact, by default,
-             only the MBeans provided by LS Server and the ones that belong
-             to the JVM{{"'"}}s "JMImplementation" domain are displayed. -->
-              {{- range $index, $additionalDomain := .additionalDomains }}
-        <add_jmxtree_domain>{{ required (printf "management.dashboard.jmxTree.additionalDomains[%d] must be set" $index) $additionalDomain }}</add_jmxtree_domain>
-              {{- end }}
-            {{- else }} 
-        <!--
-        <add_jmxtree_domain>com.my_app</add_jmxtree_domain>
-        -->
-        <!--
-        <add_jmxtree_domain>java.lang</add_jmxtree_domain>
-        -->
-            {{- end }} {{/* of .additionalDomains */}}
-
-            {{- with .enforceReferrer }}
-
-        <!-- Optional and only effective if <jmxtree_enabled> is set to "Y".
-             When set to Y, requests to the JMX Tree are accepted only if they
-             specify a Referrer (i.e. a "referer" http header) that indicates
-             that the request originates from actions performed within the
-             JMX Tree pages or, more generally, the Monitoring Dashboard.
-             This mechanism helps mitigate XSS attacks triggered by external links.
-             However, enabling this check may block legitimate requests, including:
-             - Requests issued by non-browser tools that do not set the Referrer
-               (although this is not the expected use of the JMX Tree);
-             - Requests from clients with privacy or security settings that hide
-               the Referrer;
-             - Requests passing through load balancers or proxies that modify
-               the request url;
-             - Requests to specific pages of the JMX Tree issued manually,
-               instead of through the Monitoring Dashboard or JMX Tree page.
-             Default: Y
-             The "support_TLS_termination" attribute addresses the specific case
-             of requests passing through a proxy performing TLS termination.
-             Such requests would come as HTTP requests with a HTTPS Referrer,
-             hence, if the element is set to Y, they would be refused.
-             However, if this attribute is also set to Y, then they will be
-             accepted, provided that the X-Forwarded-Proto header indicates https.
-             The default of the "support_TLS_termination" attribute is N.
-             It should only be enabled if a proxy operating TLS termination
-             is present and it is correctly configured. -->
-              {{- $enforceEnabled:= not (eq .enabled false) | ternary "Y" "N" }}
-        <enforce_jmxtree_referrer support_TLS_termination="{{ .enableTlsTermination | default false | ternary "Y" "N"}}">{{ $enforceEnabled }}</enforce_jmxtree_referrer>
-            {{- end }} {{/* of .enforceReferrer */}}
-          {{- end }} {{/* of $jmxTreeEabled */}}
-        {{- end }} {{/* of .jmxtree */}}
+    <dashboard>
 
         <!-- Optional. Enabling of the access to the Monitoring Dashboard
              pages without credentials.
@@ -1648,7 +1535,7 @@ Render the Lightstreamer configuration file.
       {{- $renderDashboardCredentialExamples := true }}
       {{- if and .credentials (not .enablePublicAccess) }}
         {{- range $index, $credential := .credentials }}
-          {{- if $credential.secretRef }}
+          {{- if ($credential).secretRef }}
             {{- $renderDashboardCredentialExamples = false }}
             {{- $enableJmxTreeVisibility := not (eq $credential.enableJmxTreeVisibility false) }}
         <user id="$env.LS_DASHBOARD_CREDENTIAL_{{ $credential.secretRef | upper | replace "-" "_" }}_USER" password="$env.LS_DASHBOARD_CREDENTIAL_{{ .secretRef | upper | replace "-" "_"}}_PASSWORD" jmxtree_visible={{ $enableJmxTreeVisibility | ternary "Y" "N" | quote }} />
@@ -1703,10 +1590,10 @@ Render the Lightstreamer configuration file.
             {{- include "lightstreamer.configuration.servers.validateServerRef" (list $ (printf "management.dashboard.availableOnServers[%d].serverRef" (int $index)) $serverRef) }}
             {{- $server := (get $.Values.servers $serverRef).name }}
             {{- $enableJmxTreeVisibility := not (eq $value.enableJmxTreeVisibility false) }}
-        <available_on_server name={{ $server | quote }} jmxtree_visible={{ $enableJmxTreeVisibility | ternary "Y" "N" | quote }} />            
+        <available_on_server name={{ $server | quote }} jmxtree_visible={{ $enableJmxTreeVisibility | ternary "Y" "N" | quote }} />
           {{- end }}
         {{- end }}
-      {{- end }} 
+      {{- end }}
       {{- if $renderAvailableOnServerExamples }}
         <!--
         <available_on_server name="Lightstreamer HTTPS Server" />
@@ -1719,16 +1606,16 @@ Render the Lightstreamer configuration file.
         <!-- Optional. URL path to map the Monitoring Dashboard pages to.
              An absolute path must be specified.
              Default: /dashboard -->
-        {{- if not (quote .urlPath | empty) }}
-          {{- if not (hasPrefix "/" .urlPath) }}
-            {{ printf "management.dashboard.urlPath must start with a /" | fail }}
-          {{- end }}        
+      {{- if not (quote .urlPath | empty) }}
+        {{- if not (hasPrefix "/" .urlPath) }}
+          {{ printf "management.dashboard.urlPath must start with a /" | fail }}
+        {{- end }}
         <dashboard_url_path>{{ .urlPath }}</dashboard_url_path>
-        {{- else }}
+      {{- else }}
         <!--
         <dashboard_url_path>/my_dashboard</dashboard_url_path>
         -->
-        {{- end }}
+      {{- end }}
 
         <!-- Optional. Enabling of the reverse lookup on Client IPs and inclusion
              of the Client hostnames while monitoring client activity.
@@ -1742,17 +1629,148 @@ Render the Lightstreamer configuration file.
              - N: no reverse lookup is performed and the Client hostname is not
                   included on Client activity monitoring.
              Default: N. -->
-        {{- if not (quote .enableHostnameLookup | empty )}}  
+      {{- if not (quote .enableHostnameLookup | empty )}}
         <enable_hostname_lookup>{{ .enableHostnameLookup | default false | ternary "Y" "N" }}</enable_hostname_lookup>
-        {{- else }}
+      {{- else }}
         <!--
         <enable_hostname_lookup>Y</enable_hostname_lookup>
         -->
-        {{- end }}
-    </dashboard> 
-      {{- end }} {{/* .enabled */}}
-    {{- end }} {{/* dashboard */}}
-    
+      {{- end }}
+
+      {{- with required "management.dashboard.jmxTree must be set" .jmxTree }}
+
+        <!-- Optional. Enabling of the requests for the JMX Tree page, which is
+             part of the Monitoring Dashboard.
+             This page, whose implementation is based on the "hawtio" library,
+             enables JMX data view and management, including the Server shutdown
+             operation, from the browser.
+             Can be one of the following:
+             - Y: the Server supports requests for JMX Tree pages, though further
+                  fine-grained restrictions may also apply;
+             - N: the Server ignores requests for JMX Tree pages, regardless of
+                  the credentials supplied and the server socket in use; the
+                  Dashboard tab will just show a "disabled page" notification.
+             Default: N. -->
+        {{- $jmxTreeEnabled := .enabled | default false }}
+        <jmxtree_enabled>{{ $jmxTreeEnabled | ternary "Y" "N" }}</jmxtree_enabled>
+
+        {{- if $jmxTreeEnabled }}
+          {{- with .sessionMbeans }}
+
+        <!-- Optional (only effective if <jmxtree_enabled> is Y).
+             Puts a limit to the support in the JMX Tree page of session-related
+             mbeans, the ones identified by type="Session", which are one per Session.
+             The support for session-related mbeans in the JMX Tree page can pose
+             a significant overload, especially on the browser and the network,
+             when many sessions are active. For this reason, the default value is low.
+             Only non-negative numbers are allowed, otherwise the default is applied.
+             Configuring unlimited support is not allowed.
+             This is the server-side limit. However, the JMX Tree page requests its own
+             limit, possibly lower, that can be set by interacting with the page,
+             but anyway will be bound by this server-side upper limit.
+             The limit initially specified by the page upon loading is determined
+             by the optional "initial" attribute. The attribute{{"'"}}s default is 100
+             (unless bound by the specified server-side upper limit as well).
+             Note that, by default, the creation of session-related mbeans is also
+             disabled in the first place. See <disable_session_mbeans> under <jmx>.
+             Default: 100. -->
+            {{- $maxSessionMbeans := int ((quote .max | empty) | ternary 100 .max) }}
+            {{- $initialSessionMbeans := int ((quote .initial | empty) | ternary 100 .initial) }}
+        <jmxtree_max_session_mbeans initial="{{ $initialSessionMbeans }}">{{ $maxSessionMbeans }}</jmxtree_max_session_mbeans>
+          {{- end }}{{/* of. sessionMbeans */}}
+
+          {{- with required ("management.dashboard.jmxTree.hawtio must be set") .hawtio }}
+
+        <!-- Mandatory if <jmxtree_enabled> is Y.
+             Configuration of the implementation of the JMX Tree, which is based
+             on an embedded "hawtio" service. -->
+        <hawtio>
+
+            <!-- Mandatory if <jmxtree_enabled> is Y.
+                 Listening port to be opened by the hawtio service.
+                 This port is only used internally to communicate with the hawtio
+                 service. It only accepts requests from the local host, but it
+                 should not be made accessible from outside the host anyway. -->
+            <internal_port>{{ int (required ("management.dashboard.jmxTree.hawtio.internalPort must be set") .internalPort)}}</internal_port>
+
+            {{- with .mBeanRefreshMillis }}
+
+            <!-- Optional.
+                 Puts a lower limit to the refresh time applied by the hawtio front-end
+                 to update the properties of the MBean currently displayed.
+                 Only positive numbers are allowed, otherwise the default is applied.
+                 Disabling the refresh is not supported.
+                 This is the server-side limit. However, the JMX Tree page specifies
+                 its own refresh time, possibly longer, that can be set by interacting
+                 with the page, but anyway will be bound by this server-side lower limit.
+                 The time initially specified by the page upon loading is determined
+                 by the optional "initial" attribute. The attribute{{"'"}}s default is 5000
+                 (unless bound by the specified server-side lower limit as well).
+                 Default: 5000. -->
+              {{- $minMbeanRefreshTime := int ((quote .min | empty) | ternary 5000 .min) }}
+              {{- $initialMbeanRefreshTime := int ((quote .initial | empty) | ternary 5000 .initial) }}
+            <min_mbean_refresh_millis initial="{{ $initialMbeanRefreshTime }}">{{ $minMbeanRefreshTime }}</min_mbean_refresh_millis>
+            {{- end }}{{/* of .mBeanRefreshMillis */}}
+
+        </hawtio>
+          {{- end }}{{/* of .hawtio */}}
+
+        <!-- Optional and cumulative (but ineffective if "jmxtree_enabled"
+             is set to "N").
+             Requests specific domains of JMX MBeans to be added to the JMX Tree.
+             This allows MBeans available in the JVM (provided by either
+             in-process Adapters, or third-party libraries, or the JVM itself)
+             to be displayed in the JMX Tree. In fact, by default,
+             only the MBeans provided by LS Server and the ones that belong
+             to the JVM{{"'"}}s "JMImplementation" domain are displayed. -->
+            {{- range $index, $additionalDomain := .additionalDomains }}
+        <add_jmxtree_domain>{{ required (printf "management.dashboard.jmxTree.additionalDomains[%d] must be set" $index) $additionalDomain }}</add_jmxtree_domain>
+            {{- else }}
+        <!--
+        <add_jmxtree_domain>com.my_app</add_jmxtree_domain>
+        -->
+        <!--
+        <add_jmxtree_domain>java.lang</add_jmxtree_domain>
+        -->
+            {{- end }}
+
+          {{- with .enforceReferrer }}
+
+        <!-- Optional and only effective if <jmxtree_enabled> is set to "Y".
+             When set to Y, requests to the JMX Tree are accepted only if they
+             specify a Referrer (i.e. a "referer" http header) that indicates
+             that the request originates from actions performed within the
+             JMX Tree pages or, more generally, the Monitoring Dashboard.
+             This mechanism helps mitigate XSS attacks triggered by external links.
+             However, enabling this check may block legitimate requests, including:
+             - Requests issued by non-browser tools that do not set the Referrer
+               (although this is not the expected use of the JMX Tree);
+             - Requests from clients with privacy or security settings that hide
+               the Referrer;
+             - Requests passing through load balancers or proxies that modify
+               the request url;
+             - Requests to specific pages of the JMX Tree issued manually,
+               instead of through the Monitoring Dashboard or JMX Tree page.
+             Default: Y
+             The "support_TLS_termination" attribute addresses the specific case
+             of requests passing through a proxy performing TLS termination.
+             Such requests would come as HTTP requests with a HTTPS Referrer,
+             hence, if the element is set to Y, they would be refused.
+             However, if this attribute is also set to Y, then they will be
+             accepted, provided that the X-Forwarded-Proto header indicates https.
+             The default of the "support_TLS_termination" attribute is N.
+             It should only be enabled if a proxy operating TLS termination
+             is present and it is correctly configured. -->
+            {{- $enforceEnabled:= not (eq .enabled false) | ternary "Y" "N" }}
+        <enforce_jmxtree_referrer support_TLS_termination="{{ .enableTlsTermination | default false | ternary "Y" "N"}}">{{ $enforceEnabled }}</enforce_jmxtree_referrer>
+          {{- end }}{{/* of .enforceReferrer */}}
+        {{- end }}{{/* of $jmxTreeEnabled */}}
+      {{- end }}{{/* of .jmxtree */}}
+
+    </dashboard>
+      {{- end }}{{/* .enabled */}}
+    {{- end }}{{/* dashboard */}}
+
   {{- with .healthCheck }}
 
     <!-- Optional. Configuration of the "/lightstreamer/healthcheck" request
@@ -1774,7 +1792,7 @@ Render the Lightstreamer configuration file.
                   if any.
              Default: N. -->
       {{- if not (quote .enableAvailabilityOnAllServers | empty) }}
-        <available_on_all_servers>{{ .enableAvailabilityOnAllServers | ternary "Y" "N" }}</available_on_all_servers>      
+        <available_on_all_servers>{{ .enableAvailabilityOnAllServers | ternary "Y" "N" }}</available_on_all_servers>
       {{- else }}
         <!--
         <available_on_all_servers>Y</available_on_all_servers>
@@ -1791,10 +1809,10 @@ Render the Lightstreamer configuration file.
           {{- if $value }}
             {{- $renderHealthCheckAvailableOnServersExample = false }}
             {{- include "lightstreamer.configuration.servers.validateServerRef" (list $ (printf "management.healthCheck.availableOnServers[%d]" (int $index)) $value) }}
-        <available_on_server name="{{ (get $.Values.servers $value).name }}" />            
+        <available_on_server name="{{ (get $.Values.servers $value).name }}" />
           {{- end }}
         {{- end }}
-      {{- end }} 
+      {{- end }}
       {{- if $renderHealthCheckAvailableOnServersExample }}
         <!--
         <available_on_server name="Lightstreamer HTTP Server" />
@@ -1828,8 +1846,8 @@ Render the Lightstreamer configuration file.
               }
             }
          Note that the "disabled" flag is available only for Adapters based on
-         the SDK for Java In-process Adapters version 9.0.0 and above. All the
-         other Adapters are always reported as "enabled". The latter includes
+         the SDK for Java In-process Adapters version 9.0 and above (a.k.a. v9+).
+         All the other Adapters are always reported as "enabled". The latter includes
          all Remote Adapters, also when handled by a Robust Proxy Adapter. Hence,
          a Robust Proxy Adapter currently disconnected from the Remote counterpart
          will still be reported as "enabled".
@@ -1864,7 +1882,7 @@ Render the Lightstreamer configuration file.
 
     </readiness_check>
   {{- end }}
-{{- end }} {{/* .Values.management */}}
+{{- end }}{{/* .Values.management */}}
 
 <!--
   =========================
@@ -1977,14 +1995,14 @@ Render the Lightstreamer configuration file.
                  supplied with the request, which should include the string
                  specified through the "contains" attribute. -->
     {{- $userAgentContains := $specialCase.userAgentContains | default list }}
-    {{- if not (gt (len $userAgentContains) 0) }}           
+    {{- if not (gt (len $userAgentContains) 0) }}
       {{- fail (printf "pushSession.contentLength.specialCases[%d].userAgentContains must be set" $index) }}
     {{- end }}
     {{- range $userAgentIndex, $userAgent := $userAgentContains}}
             <user_agent contains="{{ required (printf "pushSession.contentLength.specialCases[%d].userAgentContains[%d] must be set" $index $userAgentIndex) $userAgent }}" />
      {{- end }}
         </special_case>
-     
+
   {{- else }}
         <!--
         <special_case value="100000">
@@ -1998,7 +2016,7 @@ Render the Lightstreamer configuration file.
         <!--
         </special_case>
         -->
-  {{- end }} {{/* .contentLength.specialCases */}}
+  {{- end }}{{/* .contentLength.specialCases */}}
 
     </content_length>
 
@@ -2015,7 +2033,7 @@ Render the Lightstreamer configuration file.
          will be limited only by the "content_length" setting and, at least,
          by the keep-alive message activity. -->
     {{- if not (quote .maxStreamingMillis | empty) }}
-    <max_streaming_millis>{{ int .maxStreamingMillis }}</max_streaming_millis>    
+    <max_streaming_millis>{{ int .maxStreamingMillis }}</max_streaming_millis>
     {{- else }}
     <!--
     <max_streaming_millis>480000</max_streaming_millis>
@@ -2038,7 +2056,7 @@ Render the Lightstreamer configuration file.
          in order to put a limit to the response length.
          Default: Y. -->
     <!--
-    <use_chunked_encoding>Y</use_chunked_encoding>
+    <use_chunked_encoding>AUTO</use_chunked_encoding>
     -->
 
     <!-- Optional. Enabling the use of the "gzip" content encoding,
@@ -2094,7 +2112,7 @@ Render the Lightstreamer configuration file.
          - N: the server will specify the text/plain content-type.
          Default: Y. -->
     {{- if not (quote .enableEnrichedContentType | empty) }}
-    <use_enriched_content_type>{{ .enableEnrichedContentType | ternary "Y" "N" }}</use_enriched_content_type>    
+    <use_enriched_content_type>{{ .enableEnrichedContentType | ternary "Y" "N" }}</use_enriched_content_type>
     {{- else }}
     <!--
     <use_enriched_content_type>Y</use_enriched_content_type>
@@ -2124,7 +2142,7 @@ Render the Lightstreamer configuration file.
          A zero (or negative) value poses no limits (i.e. unlimited buffer).
          Default: unlimited buffer. -->
     {{- if not (quote .maxBufferSize | empty) }}
-    <max_buffer_size>{{ int .maxBufferSize }}</max_buffer_size>    
+    <max_buffer_size>{{ int .maxBufferSize }}</max_buffer_size>
     {{- else }}
     <max_buffer_size>1000</max_buffer_size>
     {{- end }}
@@ -2177,7 +2195,7 @@ Render the Lightstreamer configuration file.
          Default: the value configured for "sendbuf". -->
     {{- if not (quote .maxRecoveryLength | empty) }}
     <max_recovery_length>{{ int .maxRecoveryLength }}</max_recovery_length>
-    {{- else }}    
+    {{- else }}
     <!--
     <max_recovery_length>5000</max_recovery_length>
     -->
@@ -2194,14 +2212,14 @@ Render the Lightstreamer configuration file.
          hand, a value of -1 relieves any limit.
          Default: -1. -->
     {{- if not (quote .maxRecoveryPollLength | empty) }}
-    <max_recovery_poll_length>{{ int .maxRecoveryPollLength }}</max_recovery_poll_length>    
+    <max_recovery_poll_length>{{ int .maxRecoveryPollLength }}</max_recovery_poll_length>
     {{- else }}
     <!--
     <max_recovery_poll_length>0</max_recovery_poll_length>
     -->
     {{- end }}
 
-    {{- with .subscriptionTimeoutConfig }} 
+    {{- with .subscriptionTimeoutConfig }}
 
     <!-- Optional. Delay to be applied to unsubscriptions issued by the
          clients to prevent immediate unsubscription from the Data Adapter
@@ -2232,7 +2250,7 @@ Render the Lightstreamer configuration file.
       {{- if (quote $subscriptionTimeoutMillis | empty )}}
           {{- $subscriptionTimeoutMillis = ternary 0 $sessionTimeoutMillis (eq $scope "ALL") }}
       {{- end}}
-    <subscription_timeout_millis scope="{{ $scope }}">{{ $subscriptionTimeoutMillis }}</subscription_timeout_millis>    
+    <subscription_timeout_millis scope="{{ $scope }}">{{ $subscriptionTimeoutMillis }}</subscription_timeout_millis>
     {{- end }}
 
     <!-- Optional. Timeout used to ensure the proper ordering of client-sent
@@ -2257,7 +2275,7 @@ Render the Lightstreamer configuration file.
          acceptable.
          Default: 30000. -->
     {{- if not (quote .missingMessageTimeoutMillis | empty) }}
-    <missing_message_timeout_millis>{{ int .missingMessageTimeoutMillis }}</missing_message_timeout_millis>    
+    <missing_message_timeout_millis>{{ int .missingMessageTimeoutMillis }}</missing_message_timeout_millis>
     {{- else }}
     <!--
     <missing_message_timeout_millis>1000</missing_message_timeout_millis>
@@ -2293,7 +2311,7 @@ Render the Lightstreamer configuration file.
          the above cases.
          Default: Y. -->
     {{- if not (quote .enableDeltaDelivery | empty) }}
-    <delta_delivery>{{ .enableDeltaDelivery | ternary "Y" "N" }}</delta_delivery>    
+    <delta_delivery>{{ .enableDeltaDelivery | ternary "Y" "N" }}</delta_delivery>
     {{- else }}
     <!--
     <delta_delivery>N</delta_delivery>
@@ -2332,7 +2350,7 @@ Render the Lightstreamer configuration file.
       {{- end }}
     {{- end }}
     <default_diff_order>{{ join "," .defaultDiffOrders }}</default_diff_order>
-    {{- else }}initial
+    {{- else }}
     <!--
     <default_diff_order>jsonpatch,prefix_suffix_diff</default_diff_order>
     -->
@@ -2352,7 +2370,7 @@ Render the Lightstreamer configuration file.
          with JSON Patch, the full value will still be sent.
          Default: 50. -->
     {{- if not (quote .jsonPatchMinLength | empty) }}
-    <jsonpatch_min_length>{{ int .jsonPatchMinLength }}</jsonpatch_min_length>    
+    <jsonpatch_min_length>{{ int .jsonPatchMinLength }}</jsonpatch_min_length>
     {{- else }}
     <!--
     <jsonpatch_min_length>500</jsonpatch_min_length>
@@ -2378,7 +2396,7 @@ Render the Lightstreamer configuration file.
          allows for backward compatibility to versions before 4.0, if needed.
          Default: N. -->
     {{- if not (quote .preserveUnfilteredCommandOrdering | empty) }}
-    <preserve_unfiltered_command_ordering>{{ .preserveUnfilteredCommandOrdering | ternary "Y" "N" }}</preserve_unfiltered_command_ordering>    
+    <preserve_unfiltered_command_ordering>{{ .preserveUnfilteredCommandOrdering | ternary "Y" "N" }}</preserve_unfiltered_command_ordering>
     {{- else }}
     <!--
     <preserve_unfiltered_command_ordering>Y</preserve_unfiltered_command_ordering>
@@ -2429,14 +2447,14 @@ Render the Lightstreamer configuration file.
          big, or a big snapshot has to be sent, and the roundtrip time is high;
          in this case, the delivery could be slow. However, the Server tries
          to detect these cases and temporarily enlarge the buffer.
-         Hence, the factory setting is very small and it is comparable with
+         Hence, the default setting is very small and it is comparable with
          a typical packet size. There shouldn{{"'"}}t be any need for an even smaller
          value; also note that the system may force a minimum size.
          Higher values should make sense only if the expected throughput is
          high and responsive updates are desired.
          Default: 1600. -->
     {{- if not (quote .sendbuf | empty) }}
-    <sendbuf>{{ int .sendbuf }}</sendbuf>    
+    <sendbuf>{{ int .sendbuf }}</sendbuf>
     {{- else }}
     <!--
     <sendbuf>5000</sendbuf>
@@ -2451,7 +2469,7 @@ Render the Lightstreamer configuration file.
          or unfiltered frequency.
          Default: 0. -->
     {{- if not (quote .maxDelayMillis | empty) }}
-    <max_delay_millis>{{ int .maxDelayMillis }}</max_delay_millis>    
+    <max_delay_millis>{{ int .maxDelayMillis }}</max_delay_millis>
     {{- else }}
     <max_delay_millis>30</max_delay_millis>
     {{- end }}
@@ -2523,13 +2541,13 @@ Render the Lightstreamer configuration file.
          polling frequency.
          Default: 0. -->
     {{- if not (quote .minInterPollMillis | empty) }}
-    <min_interpoll_millis>{{ int .minInterPollMillis }}</min_interpoll_millis>    
+    <min_interpoll_millis>{{ int .minInterPollMillis }}</min_interpoll_millis>
     {{- else }}
     <!--
     <min_interpoll_millis>1000</min_interpoll_millis>
     -->
     {{- end }}
-{{- end }} {{/* of .Values.pushSession */}}
+{{- end }}{{/* of .Values.pushSession */}}
 
 <!--
   ======================================
@@ -2562,15 +2580,15 @@ Render the Lightstreamer configuration file.
         <enabled>{{ .enabled | default false | ternary "Y" "N"}}</enabled>
 
   {{- if .enabled }}
-   
+
         <!-- Optional. Specifies the root path of the web service URL to be
              invoked by the client application on a Safari browser to enable
              Web Push Notifications. Currently, the latter is achieved by invoking
              the window.safari.pushNotification.requestPermission method.
              Only when the MPN module is enabled, the specified path
              is reserved and the Server identifies these
-             special requests and processes them as required. Setting the internal
-             web server enabling setting as "Y" is not needed for this;
+             special requests and processes them as required. Setting the Internal
+             Web Server enabling setting as "Y" is not needed for this;
              note that if the Internal Web Server is enabled, the processing
              of this path is different from the processing of the other URLs.
              Default: /apple_web_service. -->
@@ -2671,11 +2689,8 @@ Render the Lightstreamer configuration file.
              depending on Edition and License Type).
              Default: Y. -->
     {{- with .activationOnStartUp }}
-      {{- if not (quote .enabled | empty) }}
-       <activate_on_startup{{ if not (quote .maxDelayMillis | empty) }} max_delay={{ .maxDelayMillis | quote }}{{ end }}>{{ .enabled | ternary "Y" "N" }}</activate_on_startup>
-      {{- else }}
-       <activate_on_startup{{ if not (quote .maxDelayMillis | empty) }} max_delay={{ .maxDelayMillis | quote }}{{ end }}>Y</activate_on_startup>
-      {{- end }}
+      {{- $activationOnStartUpEnabled := not (eq .enabled false) }}
+      <activate_on_startup{{ if not (quote .maxDelayMillis | empty) }} max_delay={{ (int .maxDelayMillis) | quote }}{{ end }}>{{ $activationOnStartUpEnabled | ternary "Y" "N" }}</activate_on_startup>
     {{- else }}
         <!--
         <activate_on_startup max_delay="-1">Y</activate_on_startup>
@@ -2743,7 +2758,7 @@ Render the Lightstreamer configuration file.
       {{- if not (quote .maxSize | empty) }}
           <max_size>{{ int .maxSize }}</max_size>
       {{- else }}
-      
+
           <!-- <max_size>10</max_size> -->
       {{- end }}
       {{- if not (quote .maxFree | empty) }}
@@ -2883,15 +2898,17 @@ Render the Lightstreamer configuration file.
     {{- end }}
 
         <!-- Optional. Path of the configuration file for Apple platforms notifier.
-             The file path is relative to the conf directory. -->
+             The file path is relative to the conf directory.
+             If omitted, no MPN-enabled  app will be defined for this platform. -->
         <apple_notifier_conf>./mpn/apple/apple_notifier_conf.xml</apple_notifier_conf>
 
         <!-- Optional. Path of the configuration file for Google platforms notifier.
-             The file path is relative to the conf directory. -->
+             The file path is relative to the conf directory.
+             If omitted, no MPN-enabled  app will be defined for this platform. -->
         <google_notifier_conf>./mpn/google/google_notifier_conf.xml</google_notifier_conf>
 
-  {{- end }} {{/* of $mpnEnabled */}}
-{{- end }} {{/* of .Values.mpn */}}
+  {{- end }}{{/* of $mpnEnabled */}}
+{{- end }}{{/* of .Values.mpn */}}
 
     </mpn>
 
@@ -2919,11 +2936,10 @@ Render the Lightstreamer configuration file.
     -->
   {{- end }}
 
-
     <!-- Optional. Internal Web Server configuration.
          Note that some of the included settings may also apply to the
-         Monitoring Dashboard pages, which are supplied through the internal
-         web server. In particular, this holds for the <use_compression> and
+         Monitoring Dashboard pages, which are supplied through the Internal
+         Web Server. In particular, this holds for the <use_compression> and
          <compression_threshold> settings. Anyway, this does not hold for
          the <enabled> setting, as the Monitoring Dashboard accessibility
          is only configured through the <dashboard> block. -->
@@ -2934,13 +2950,8 @@ Render the Lightstreamer configuration file.
              - Y: the Server accepts requests for file resources;
              - N: the Server ignores requests for file resources.
              Default: N. -->
-        {{- if not (quote .enabled | empty) }}
-        <enabled>{{ .enabled | ternary "Y" "N"}}</enabled>
-        {{- else }}
-        <!--
-        <enabled>Y</enabled>
-        -->
-        {{- end }}
+  {{- $webServerEnabled := .enabled | default false }}
+        <enabled>{{ $webServerEnabled | ternary "Y" "N"}}</enabled>
 
         <!-- Optional. Path of the file system directory to be used
              by the Internal Web Server as the root for URL path mapping.
@@ -2952,54 +2963,52 @@ Render the Lightstreamer configuration file.
              hence, subdirectories of the pages directory with conflicting
              names would be ignored.
              Default: ../pages -->
-  {{- if $webServerEnabled }} 
-    {{- if .pagesVolume }}
-      {{- $pagesVolumeName := required "webServer.pagesVolume.name must be set" .pagesVolume.name }}
-      {{- include "lightstreamer.validateExtraVolumeRef" (list $.Values.deployment.extraVolumes $pagesVolumeName "webServer.pagesVolume.name") }}
+  {{- if and $webServerEnabled .pagesVolume }}
+    {{- $pagesVolumeName := required "webServer.pagesVolume.name must be set" .pagesVolume.name }}
+    {{- include "lightstreamer.validateExtraVolumeRef" (list $.Values.deployment.extraVolumes $pagesVolumeName "webServer.pagesVolume.name") }}
         <pages_dir>{{ include "lightstreamer.webServer.pages-source.dir" . }}{{ with .pagesVolume.path }}/{{ . }}{{ end }}</pages_dir>
-    {{- else }}
+  {{- else }}
         <!--
         <pages_dir>../my_pages</pages_dir>
         -->
-    {{- end }}
+  {{- end }}
 
         <!-- Optional. Caching time, in minutes, to be allowed to the browser
              (through the "expires" HTTP header) for all the resources supplied
              by the Internal Web Server.
              A zero value disables caching by the browser.
              Default: 0. -->
-    {{- if not (quote .persistencyMinutes | empty) }}
+  {{- if and $webServerEnabled (not (quote .persistencyMinutes | empty)) }}
         <persistency_minutes>{{ int .persistencyMinutes }}</persistency_minutes>
-
-    {{- else }}
+  {{- else }}
         <!--
         <persistency_minutes>1000000</persistency_minutes>
-        -->    
-    {{- end }}
+        -->
+  {{- end }}
 
         <!-- Optional. Path of the MIME types configuration property file.
              The file path is relative to the conf directory.
              Default: ./mime_types.properties -->
-    {{- if not (quote .mimeTypesConfig | empty) }}
+  {{- if and $webServerEnabled (not (quote .mimeTypesConfig | empty)) }}
         <mime_types_config>{{ .mimeTypesConfig }}</mime_types_config>
-    {{- else }}
+  {{- else }}
         <!--
         <mime_types_config>./my_mime_types.properties</mime_types_config>
         -->
-    {{- end }}
+  {{- end }}
 
         <!-- Optional. Path of an HTML page to be returned as the body upon
              a "404 Not Found" answer caused by the request of a nonexistent URL.
              The file content should be encoded with the iso-8859-1 charset.
              The file path is relative to the conf directory.
              Default: the proper page is provided by the Server. -->
-    {{- if not (quote .notFoundPage | empty) }}
+  {{- if and $webServerEnabled (not (quote .notFoundPage | empty)) }}
         <notfound_page>{{ .notFoundPage }}</notfound_page>
-    {{- else }}
+  {{- else }}
         <!--
         <notfound_page>./404Page.html</notfound_page>
         -->
-    {{- end }}
+  {{- end }}
 
         <!-- Optional. Use of the "gzip" content encoding, as defined by the
              HTTP 1.1 specifications, for sending the resource contents.
@@ -3039,13 +3048,13 @@ Render the Lightstreamer configuration file.
              is not applied, regardless of the "use_compression" setting, as we
              guess that no overall benefit would be reached.
              Default: 8192 bytes. -->
-    {{- if not (quote .compressionThreshold | empty) }}
+  {{- if and $webServerEnabled (not (quote .compressionThreshold | empty)) }}
         <compression_threshold>{{ int .compressionThreshold }}</compression_threshold>
-    {{- else}}
+  {{- else}}
         <!--
         <compression_threshold>0</compression_threshold>
         -->
-    {{- end }}
+  {{- end }}
 
         <!-- Optional. Enables the processing of the "/crossdomain.xml" URL,
              required by the Flash player in order to allow pages from
@@ -3105,13 +3114,14 @@ Render the Lightstreamer configuration file.
              Note that when "/clientaccesspolicy.xml" is not provided, the Silverlight
              runtime also tries "/crossdomain.xml" (see <flex_crossdomain_enabled>).
              Default: N. -->
-    {{- if not (quote .enableSilverlightAccessPolicy | empty) }}
-        <silverlight_accesspolicy_enabled>{{ .enableSilverlightAccessPolicy | ternary "Y" "N" }}</silverlight_accesspolicy_enabled>
-    {{- else }}
+  {{- $enableSilverlightAccessPolicy := .enableSilverlightAccessPolicy | default false}}
+  {{- if $webServerEnabled }}
+        <silverlight_accesspolicy_enabled>{{ $enableSilverlightAccessPolicy | ternary "Y" "N" }}</silverlight_accesspolicy_enabled>
+  {{- else }}
         <!--
         <silverlight_accesspolicy_enabled>Y</silverlight_accesspolicy_enabled>
         -->
-    {{- end }}
+  {{- end }}
 
         <!-- Mandatory when "silverlight_accesspolicy_enabled" is set as "Y".
              Path of the file to be returned upon requests for the
@@ -3119,17 +3129,16 @@ Render the Lightstreamer configuration file.
              "silverlight_accesspolicy_enabled" is not set as "Y".
              The file content should be encoded with the iso-8859-1 charset.
              The file path is relative to the conf directory. -->
-    {{- if .silverlightAccessPolicyPath }}
+  {{- if and $webServerEnabled (not (quote .silverlightAccessPolicyPath | empty)) }}
         <silverlight_accesspolicy_path>{{ .silverlightAccessPolicyPath }}</silverlight_accesspolicy_path>
-    {{- else }}
+  {{- else }}
         <!--
         <silverlight_accesspolicy_path>./silverlightaccesspolicy.xml</silverlight_accesspolicy_path>
         -->
-    {{- end }} 
-  {{- end }} {{/* of $webServerEnabled */}}
+  {{- end }}
 
     </web_server>
-{{- end }} {{/* of .Values.webserver */}}
+{{- end }}{{/* of .Values.webserver */}}
 
 <!--
   ========================
@@ -3251,7 +3260,7 @@ Render the Lightstreamer configuration file.
     {{- else }}
     <!--
     <max_mpn_devices>1000</max_mpn_devices>
-    -->    
+    -->
     {{- end }}
 
     <!-- Optional. Limit to the overall size, in bytes, of the buffers
@@ -3262,7 +3271,7 @@ Render the Lightstreamer configuration file.
          buffers to be released immediately.
          Default: 200000000 -->
     {{- if not (quote .maxCommonNioBufferAllocation | empty) }}
-    <max_common_nio_buffer_allocation>{{ int .maxCommonNioBufferAllocation }}</max_common_nio_buffer_allocation>    
+    <max_common_nio_buffer_allocation>{{ int .maxCommonNioBufferAllocation }}</max_common_nio_buffer_allocation>
     {{- else }}
     <!--
     <max_common_nio_buffer_allocation>0</max_common_nio_buffer_allocation>
@@ -3283,7 +3292,7 @@ Render the Lightstreamer configuration file.
     {{- else }}
     <!--
     <max_common_pump_buffer_allocation>0</max_common_pump_buffer_allocation>
-    -->    
+    -->
     {{- end }}
 
     <!--
@@ -3295,7 +3304,7 @@ Render the Lightstreamer configuration file.
          setting.
          Default: The number of available total cores, as detected by the JVM. -->
     {{- if not (quote .selectorPoolSize | empty) }}
-    <selector_pool_size>{{ int .selectorPoolSize }}</selector_pool_size>    
+    <selector_pool_size>{{ int .selectorPoolSize }}</selector_pool_size>
     {{- else }}
     <!--
     <selector_pool_size>1</selector_pool_size>
@@ -3310,7 +3319,7 @@ Render the Lightstreamer configuration file.
          setting.
          Default: 0. -->
     {{- if not (quote .selectorMaxLoad | empty) }}
-    <selector_max_load>{{ int .selectorMaxLoad }}</selector_max_load>    
+    <selector_max_load>{{ int .selectorMaxLoad }}</selector_max_load>
     {{- else }}
     <!--
     <selector_max_load>1000</selector_max_load>
@@ -3325,7 +3334,7 @@ Render the Lightstreamer configuration file.
          machines, allocating multiple threads for this task may be beneficial.
          Default: 1. -->
     {{- if not (quote .timerPoolSize | empty) }}
-    <timer_pool_size>{{ int .timerPoolSize }}</timer_pool_size>    
+    <timer_pool_size>{{ int .timerPoolSize }}</timer_pool_size>
     {{- else }}
     <!--
     <timer_pool_size>2</timer_pool_size>
@@ -3341,7 +3350,7 @@ Render the Lightstreamer configuration file.
          may be beneficial.
          Default: The number of available total cores, as detected by the JVM. -->
     {{- if not (quote .eventsPoolSize | empty) }}
-    <events_pool_size>{{ int .eventsPoolSize }}</events_pool_size>    
+    <events_pool_size>{{ int .eventsPoolSize }}</events_pool_size>
     {{- else }}
     <!--
     <events_pool_size>10</events_pool_size>
@@ -3358,7 +3367,7 @@ Render the Lightstreamer configuration file.
          Default: The number of available total cores, as detected by the JVM,
          or 10, if the number of cores is less. -->
     {{- if not (quote .snapshotPoolSize | empty) }}
-    <snapshot_pool_size>{{ int .snapshotPoolSize }}</snapshot_pool_size>    
+    <snapshot_pool_size>{{ int .snapshotPoolSize }}</snapshot_pool_size>
     {{- else }}
     <!--
     <snapshot_pool_size>10</snapshot_pool_size>
@@ -3374,7 +3383,7 @@ Render the Lightstreamer configuration file.
          may be beneficial.
          Default: The number of available total cores, as detected by the JVM. -->
     {{- if not (quote .pumpPoolSize | empty) }}
-    <pump_pool_size>{{ int .pumpPoolSize }}</pump_pool_size>    
+    <pump_pool_size>{{ int .pumpPoolSize }}</pump_pool_size>
     {{- else }}
     <!--
     <pump_pool_size>10</pump_pool_size>
@@ -3397,7 +3406,7 @@ Render the Lightstreamer configuration file.
     <!--
     <pump_pool_max_queue>1000</pump_pool_max_queue>
     -->
-    {{- end }}    
+    {{- end }}
 
     <!--
         Optional. Maximum number of threads allowed for the "SERVER" internal
@@ -3420,10 +3429,10 @@ Render the Lightstreamer configuration file.
         templates provided in the distribution package for details.
         A zero value means a potentially unlimited number of threads.
         Default: 1000. -->
-    {{- $serverPoolMaxSize := .serverPoolMaxSize }}        
+    {{- $serverPoolMaxSize := .serverPoolMaxSize }}
     {{- if not (quote .serverPoolMaxSize | empty) }}
       {{- $serverPoolMaxSize = int .serverPoolMaxSize }}
-    <server_pool_max_size>{{ int .serverPoolMaxSize }}</server_pool_max_size>    
+    <server_pool_max_size>{{ int .serverPoolMaxSize }}</server_pool_max_size>
     {{- else }}
       {{- $serverPoolMaxSize = 1000 }}
     <!--
@@ -3449,7 +3458,7 @@ Render the Lightstreamer configuration file.
         otherwise, the same as "server_pool_max_size", unless the latter
         is set to 0, i.e. unlimited, in which case this setting is mandatory. -->
     {{- if not (quote .serverPoolMaxFree | empty) }}
-    <server_pool_max_free>{{ int .serverPoolMaxFree }}</server_pool_max_free>    
+    <server_pool_max_free>{{ int .serverPoolMaxFree }}</server_pool_max_free>
     {{- else }}
       {{- if eq $serverPoolMaxSize 0 }}
         {{- fail "serverPoolMaxFree must be set if serverPoolMaxSize is 0" }}
@@ -3477,7 +3486,7 @@ Render the Lightstreamer configuration file.
         A negative value disables the check.
         Default: 100. -->
     {{- if not (quote .serverPoolMaxQueue | empty) }}
-    <server_pool_max_queue>{{ int .serverPoolMaxQueue }}</server_pool_max_queue>    
+    <server_pool_max_queue>{{ int .serverPoolMaxQueue }}</server_pool_max_queue>
     {{- else }}
     <!--
     <server_pool_max_queue>-1</server_pool_max_queue>
@@ -3500,7 +3509,7 @@ Render the Lightstreamer configuration file.
         Default: The number of available total cores, as detected by the JVM,
         which is also the minimum number of threads left in the pool. -->
     {{- if not (quote .acceptPoolMaxSize | empty) }}
-    <accept_pool_max_size>{{ int .acceptPoolMaxSize }}</accept_pool_max_size>    
+    <accept_pool_max_size>{{ int .acceptPoolMaxSize }}</accept_pool_max_size>
     {{- else }}
     <!--
     <accept_pool_max_size>100</accept_pool_max_size>
@@ -3523,7 +3532,7 @@ Render the Lightstreamer configuration file.
         A negative value disables the check.
         Default: -1. -->
     {{- if not (quote .acceptPoolMaxQueue | empty) }}
-    <accept_pool_max_queue>{{ int .acceptPoolMaxQueue }}</accept_pool_max_queue>    
+    <accept_pool_max_queue>{{ int .acceptPoolMaxQueue }}</accept_pool_max_queue>
     {{- else }}
     <!--
     <accept_pool_max_queue>100</accept_pool_max_queue>
@@ -3543,7 +3552,7 @@ Render the Lightstreamer configuration file.
         Default: Half the number of available total cores, as detected by the JVM
         (obviously, if there is only one core, the default will be 1). -->
     {{- if not (quote .handshakePoolSize | empty) }}
-    <handshake_pool_size>{{ int .handshakePoolSize }}</handshake_pool_size>    
+    <handshake_pool_size>{{ int .handshakePoolSize }}</handshake_pool_size>
     {{- else }}
     <!--
     <handshake_pool_size>10</handshake_pool_size>
@@ -3578,7 +3587,7 @@ Render the Lightstreamer configuration file.
         A negative value disables the check.
         Default: 100. -->
     {{- if not (quote .handshakePoolMaxQueue | empty) }}
-    <handshake_pool_max_queue>{{ int .handshakePoolMaxQueue }}</handshake_pool_max_queue>    
+    <handshake_pool_max_queue>{{ int .handshakePoolMaxQueue }}</handshake_pool_max_queue>
     {{- else }}
     <!--
     <handshake_pool_max_queue>-1</handshake_pool_max_queue>
@@ -3594,7 +3603,7 @@ Render the Lightstreamer configuration file.
         A zero value means a potentially unlimited number of threads.
         Default: The same as configured for the SERVER thread pool. -->
     {{- if not (quote .httpsAuthPoolMaxSize | empty) }}
-    <https_auth_pool_max_size>{{ int .httpsAuthPoolMaxSize }}</https_auth_pool_max_size>    
+    <https_auth_pool_max_size>{{ int .httpsAuthPoolMaxSize }}</https_auth_pool_max_size>
     {{- else }}
     <!--
     <https_auth_pool_max_size>10</https_auth_pool_max_size>
@@ -3607,7 +3616,7 @@ Render the Lightstreamer configuration file.
         It behaves in the same way as the "server_pool_max_free" setting.
         Default: The same as configured for the SERVER thread pool. -->
     {{- if not (quote .httpsAuthPoolMaxFree | empty) }}
-    <https_auth_pool_max_free>{{ int .httpsAuthPoolMaxFree }}</https_auth_pool_max_free>    
+    <https_auth_pool_max_free>{{ int .httpsAuthPoolMaxFree }}</https_auth_pool_max_free>
     {{- else }}
     <!--
     <https_auth_pool_max_free>0</https_auth_pool_max_free>
@@ -3625,7 +3634,7 @@ Render the Lightstreamer configuration file.
         A negative value disables the check.
         Default: 100. -->
     {{- if not (quote .httpsAuthPoolMaxQueue | empty) }}
-    <https_auth_pool_max_queue>{{ int .httpsAuthPoolMaxQueue }}</https_auth_pool_max_queue>    
+    <https_auth_pool_max_queue>{{ int .httpsAuthPoolMaxQueue }}</https_auth_pool_max_queue>
     {{- else }}
     <!--
     <https_auth_pool_max_queue>-1</https_auth_pool_max_queue>
@@ -3660,7 +3669,7 @@ Render the Lightstreamer configuration file.
         A negative value disables the check.
         Default: -1. -->
     {{- if not (quote .prestartedMaxQueue | empty) }}
-    <prestarted_max_queue>{{ int .prestartedMaxQueue }}</prestarted_max_queue>    
+    <prestarted_max_queue>{{ int .prestartedMaxQueue }}</prestarted_max_queue>
     {{- else }}
     <!--
     <prestarted_max_queue>1000</prestarted_max_queue>
@@ -3686,14 +3695,14 @@ Render the Lightstreamer configuration file.
              item.
         Default: Y. -->
     {{- if not (quote .forceEarlyConversions | empty) }}
-    <force_early_conversions>{{ .forceEarlyConversions | ternary "Y" "N" }}</force_early_conversions>    
+    <force_early_conversions>{{ .forceEarlyConversions | ternary "Y" "N" }}</force_early_conversions>
     {{- else }}
     <!--
     <force_early_conversions>N</force_early_conversions>
     -->
     {{- end }}
 
-{{- end }} {{/* of .Values.load */}}
+{{- end }}{{/* of .Values.load */}}
 
 </lightstreamer_conf>
 {{- end -}}
