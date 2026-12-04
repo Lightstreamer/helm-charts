@@ -156,7 +156,7 @@ Render the Lightstreamer edition configuration file
       {{- if .licenseValidation | eq "FILE" }}
          <file_path>enterprise-license/{{ required "license.enterprise.filePathSecretRef.key must be set" (.filePathSecretRef).key }}</file_path>
       {{- else }}
-          <file_path></file_path>
+         <file_path></file_path>
       {{- end }}
       
          <!-- Restrict the feature set with respect to the license in use.
