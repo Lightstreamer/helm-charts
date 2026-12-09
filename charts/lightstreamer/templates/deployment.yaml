@@ -216,10 +216,10 @@ spec:
             {{- end }}
           {{- end }}
           {{- with (.Values.management).dashboard }}
-            {{- if not .enablePublicAccess }}
-              {{- range .credentials }}
-              {{- if .secretRef}}
-            - name: LS_DASHBOARD_CREDENTIAL_{{ .secretRef | upper | replace "-" "_" }}_USER
+            {{- if and .enabled (not .enablePublicAccess) }}
+              {{- range $index, $credential := .credentials }}
+                {{- if ($credential).secretRef }}
+            - name: LS_DASHBOARD_CREDENTIAL_{{ ($credential).secretRef | upper | replace "-" "_" }}_USER
               valueFrom:
                 secretKeyRef:
                   name: {{ $credential.secretRef }}
