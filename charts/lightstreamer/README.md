@@ -1,6 +1,6 @@
 # Lightstreamer Helm Chart Specification
 
-![Version: 2.0.0](https://img.shields.io/badge/Version-2.0.0-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 8.0.0](https://img.shields.io/badge/AppVersion-8.0.0-informational?style=flat-square)
+![Version: 2.0.0-alpha.1](https://img.shields.io/badge/Version-2.0.0--alpha.1-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 8.0.0-alpha.1](https://img.shields.io/badge/AppVersion-8.0.0--alpha.1-informational?style=flat-square)
 
 This Helm chart provides a structured and efficient way to deploy and manage Lightstreamer Broker on Kubernetes.
 
@@ -76,7 +76,7 @@ Lightstreamer Docker Image settings
 **Default:**
 
 ```
-{"pullPolicy":"IfNotPresent","repository":"lightstreamer","tag":"latest"}
+{"pullPolicy":"IfNotPresent","repository":"lightstreamer","tag":""}
 ```
 ### [image.pullPolicy](https://github.com/Lightstreamer/helm-charts/blob/main/charts/lightstreamer/values.yaml#L38)
      
@@ -2509,7 +2509,7 @@ Optional. If set to `true`, enables TLS/SSL communication by the connector; TLS/
 **Default:** `the same as configured in rmiConnector.port.enableSsl`
 ### [management.jmx.rmiConnector.dataPort.value](https://github.com/Lightstreamer/helm-charts/blob/main/charts/lightstreamer/values.yaml#L2104)
      
-Optional. TCP port that will be used by the RMI Connector for its own communication stuff. The port has not to be specified in the client access url, but it may have to be considered for firewall settings.lightstreamer_conf-8.0.0-b1-5107
+Optional. TCP port that will be used by the RMI Connector for its own communication stuff. The port has not to be specified in the client access url, but it may have to be considered for firewall settings.
 
 **Type:** int
 
