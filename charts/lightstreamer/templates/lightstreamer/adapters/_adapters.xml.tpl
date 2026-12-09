@@ -6,6 +6,7 @@ Render the Lightstreamer configuration file of an Adapter Set
 {{- $adapterName := index . 1 }}
 {{- $adapter := index . 2 -}}
 <?xml version="1.0" encoding="UTF-8"?>
+<!-- Do not remove this line. File tag: adapters_conf-APV-8.0.0.alpha.1. -->
 
 <!-- Mandatory. Define an Adapter Set and its unique ID. -->
 {{- with $adapter }}
