@@ -23,12 +23,9 @@ Lightstreamer is configured with:
 Both adapters are compiled into a JAR and baked into a custom Docker image that extends the official Lightstreamer image.
 
 ## The Adapter Set example project
-## The Adapter Set example project
 
 The [`example-adapter-set/`](example-adapter-set/) folder is a self-contained Gradle project that produces a sample Hello World–style Adapter Set with two adapters:
 
-- `SimpleMetadataAdapter` (extends `LiteralBasedProvider`): handles client authentication and item validation
-- `SimpleDataAdapter`: generates sample real-time data (alternating "Hello" / "World" messages)
 - `SimpleMetadataAdapter` (extends `LiteralBasedProvider`): handles client authentication and item validation
 - `SimpleDataAdapter`: generates sample real-time data (alternating "Hello" / "World" messages)
 
@@ -146,7 +143,7 @@ The provided [`values.yaml`](values.yaml) defines the Adapter Set with the two I
 
 ## Accessing the web client
 
-To access the [`index.html`](example-adapter-set/index.html) web client, served by Lightstreamer's built-in web server, forward the service port to your machine:
+To access the [`index.html`](example-adapter-set/index.html) web client, served by Lightstreamer's built-in web server, forward the Service port to your machine:
 
 - **Any Kubernetes distribution**:
   ```sh
@@ -161,7 +158,7 @@ To access the [`index.html`](example-adapter-set/index.html) web client, served 
 Then open <http://127.0.0.1:8080/index.html>. The provided [`values.yaml`](values.yaml) allows the `http://127.0.0.1:8080` origin, so the page can connect to Lightstreamer.
 
 > [!NOTE]
-> Port forwarding is intended for local testing only, as it tunnels traffic through the Kubernetes API server and lasts only as long as the command runs. To make Lightstreamer reachable by real clients, expose the service through an Ingress or a load balancer.
+> Port forwarding is intended for local testing only, as it tunnels traffic through the Kubernetes API server and lasts only as long as the command runs. To make Lightstreamer reachable by real clients, expose the Service through an Ingress or a load balancer.
 
 ## Cleanup
 
