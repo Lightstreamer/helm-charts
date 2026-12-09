@@ -319,7 +319,7 @@ Render the Lightstreamer configuration file.
   {{- if $enableHttps }}
     {{- with required (printf "servers.%s.sslConfig must be set" $serverKey) .sslConfig }}
 
-        <!-- Optional. If defined, overrides the default JVM{{"'"}}s Security Provider
+        <!-- Optional. If defined, overrides the default JVM{{ "'" }}s Security Provider
              configured in the java.security file of the JDK installation. This allows
              the use of different Security Providers dedicated to single listening ports.
              When configuring a Security Provider, the related libraries should be added
@@ -3228,6 +3228,7 @@ Render the Lightstreamer configuration file.
 -->
 
 {{- with required "load must be set" .Values.load }}
+
     <!-- Optional. Maximum number of concurrent client sessions allowed.
          Requests for new sessions received when this limit is currently
          exceeded will be refused; on the other hand, operation on sessions
@@ -3431,7 +3432,7 @@ Render the Lightstreamer configuration file.
     {{- $serverPoolMaxSize := .serverPoolMaxSize }}
     {{- if not (quote .serverPoolMaxSize | empty) }}
       {{- $serverPoolMaxSize = int .serverPoolMaxSize }}
-    <server_pool_max_size>{{ $serverPoolMaxSize }}</server_pool_max_size>
+    <server_pool_max_size>{{ int .serverPoolMaxSize }}</server_pool_max_size>
     {{- else }}
       {{- $serverPoolMaxSize = 1000 }}
     <!--
