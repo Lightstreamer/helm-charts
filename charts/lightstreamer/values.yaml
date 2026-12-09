@@ -39,7 +39,7 @@ image:
 
   # -- The tag of the image to pull
   # @default -- .Chart.appVersion
-  tag: "latest"
+  tag: ""
 
 # The reference to Kubernetes Secrets containing the credentials to pull the
 # image.
@@ -2099,7 +2099,7 @@ management:
         # -- (int) Optional. TCP port that will be used by the RMI Connector for
         # its own communication stuff. The port has not to be specified in the
         # client access url, but it may have to be considered for firewall
-        # settings.lightstreamer_conf-8.0.0-b1-5107
+        # settings.
         # @default -- the same as configured in `rmiConnector.port.value`
         value:
 
