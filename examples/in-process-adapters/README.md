@@ -98,7 +98,7 @@ cd example-adapter-set/
 
 At the end, the script prints the `image.repository` and `image.tag` values to set in your Helm values file.
 
-### 2. Create the readiness-script ConfigMap./undeploy.sh kubernetes
+### 2. Create the readiness-script ConfigMap
 
 Return to the example root, then create the ConfigMap from [`readiness.sh`](readiness.sh). The readiness probe defined in [`values.yaml`](values.yaml) invokes the script bundled in a ConfigMap named `readiness-script-map`:
 
@@ -109,7 +109,7 @@ kubectl create configmap readiness-script-map \
   --namespace lightstreamer
 ```
 
-The bundled [`readiness.sh`](readiness.sh) is a sample implementation that demonstrates how to interpret the JSON body returned by the `/lightstreamer/readiness_check` endpoint (mapping each Adapter Set to the state of its Metadata Adapter and Data Adapters) and turn it into a probe exit code. Use it as a starting point for your own readiness logic — for example, gating readiness only on specific Adapter Sets or on particular Data Adapters.
+The bundled [`readiness.sh`](readiness.sh) is a sample implementation that demonstrates how to interpret the JSON body returned by the `/lightstreamer/readiness_check` endpoint (mapping each Adapter Set to the state of its Metadata Adapter and Data Adapters) and turn it into a probe exit code. Use it as a starting point for your own readiness logic, for example gating readiness only on specific Adapter Sets or on particular Data Adapters.
 
 ### 3. Install the Lightstreamer Helm chart
 
