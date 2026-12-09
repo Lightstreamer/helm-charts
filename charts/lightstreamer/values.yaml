@@ -45,7 +45,7 @@ image:
 # image.
 imagePullSecrets: []
 
-# -- Service Account settings.
+# -- ServiceAccount settings.
 # See https://kubernetes.io/docs/concepts/security/service-accounts/.
 serviceAccount:
 
@@ -187,8 +187,8 @@ deployment:
       # - Receives the raw JSON body returned by the readiness check endpoint
       #   on standard input. The document shape is described under
       #   `management.readinessCheck`; note that it may legitimately be the
-      #   empty object `{}` when no adapter sets have been loaded yet.
-      # - Must exit `0` when the pod is to be considered ready and non-zero
+      #   empty object `{}` when no Adapter Sets have been loaded yet.
+      # - Must exit `0` when the Pod is to be considered ready and non-zero
       #   otherwise. Diagnostic output should go to stderr; stdout is not
       #   inspected by the kubelet.
       # - Is not invoked with any arguments and should not rely on the working
@@ -397,8 +397,8 @@ ingress:
     #       # Defaults to the first port defined in `service.ports`.
     #       backendPortName:
 
-  # -- Optional. Name of the Service port to use as the default backend, for
-  # requests that do not match any rule.
+  # -- Optional. Name of the Service port to use as the default
+  # backend, for requests that do not match any rule.
   # Must match one of the names defined in `service.ports`.
   # Can coexist with `rules`.
   # Required when `rules` is not set and multiple Service ports are defined.
@@ -506,7 +506,7 @@ license:
     licenseValidation: ONLINE
 
     # -- Mandatory if `licenseValidation` is set to `ONLINE`. The Secret name
-    # and key where the password used for validation of online licenses is 
+    # and key where the password used for validation of online licenses is
     # stored.
     # Leave blank if `licenseType` is set to `DEMO` or `licenseValidation` set
     # to `FILE`.
@@ -678,9 +678,9 @@ license:
         # - `https`
         scheme:
 
-        # -- Mandatory if proxy authentication is required. The name of the
-        # Secret containing the credentials. The Secret must contain the keys
-        # `user` and `password`.
+        # -- Mandatory if proxy authentication is required. The name of
+        # the Secret containing the credentials. The Secret must contain the
+        # keys `user` and `password`.
         credentialsSecretRef:
 
     # -- Optional. List of SOCKS Proxy Server configurations.
@@ -705,9 +705,9 @@ license:
         # - `SOCKS5`
         version:
 
-        # -- Mandatory if proxy authentication is required. The name of the
-        # Secret containing the credentials. The Secret must contain the keys
-        # `user` and `password`.
+        # -- Mandatory if proxy authentication is required. The name of
+        # the Secret containing the credentials. The Secret must contain the
+        # keys `user` and `password`.
         credentialsSecretRef:
 
     # -- Optional. Configure one or multiple proxy auto-configuration (PAC),
@@ -751,7 +751,7 @@ license:
 servers:
 
   # -- The default HTTP server socket configuration.
-  # Its default values also apply to any other server socket defined in 
+  # Its default values also apply to any other server socket defined in
   # `servers` for the settings it doesn't specify, except for `name` and `port`.
   defaultServer:
 
@@ -1206,7 +1206,7 @@ keystores:
       name: myserver-keystore-keypass-secret
       key: myserver-keystore.keypass
 
-    # -- (object) Optional but only effective if this keystore is referenced by 
+    # -- (object) Optional but only effective if this keystore is referenced by
     # the Kafka Connector configuration. The Secret name and key where the
     # password of the private key in the keystore is stored.
     keyPasswordSecretRef:
@@ -1371,9 +1371,6 @@ security:
       # -- Optional. Defines a rule against which Origin headers will be
       # checked.
       fromEveryWhere:
-
-        # -- Optional. Enables this specific cross-origin rule.
-        enabled: false
 
         # -- Optional. Enables this specific cross-origin rule.
         enabled: false
@@ -2074,16 +2071,16 @@ management:
       # authentication; the allowed users are set in the "user" elements.
       enablePublicAccess: false
 
-      # -- Optional but ineffective if `enablePublicAccess` is set to `true`.
-      # The reference to the secrets containing the credentials of the users
-      # enabled to access the RMI Connector.
+      # -- Optional but ineffective if `enablePublicAccess` is set to
+      # `true`. The reference to the Secrets containing the credentials of the
+      # users enabled to access the RMI Connector.
       # Every Secret must contain the keys `user` and `password`.
       # If `enablePublicAccess` is set to `false`, at least one set of
       # credentials should be supplied in order to allow access through the
       # connector.
       # This is also needed if you wish to use the provided "stop" script; the
       # script will always use the first user supplied.
-      credentialSecrets: []      
+      credentialSecrets: []
 
       # -- Mandatory if `enabled` is set to `true`. TCP port configuration.
       port:
@@ -2439,7 +2436,7 @@ management:
         secretRef:
 
         # -- Optional but only effective if `secretRef` is specified and
-        # `dashboard.jmxTree.enabled` is set to `true`. Allows for restriction 
+        # `dashboard.jmxTree.enabled` is set to `true`. Allows for restriction
         # of the access to the JMX Tree on a user basis.
         enableJmxTreeVisibility: true
 
@@ -2533,9 +2530,9 @@ management:
   #
   # Note that the "disabled" flag is available only for Adapters based on the
   # SDK for Java In-process Adapters version 9.0.0 and above (a.k.a. v9+). All
-  # the other Adapters are always reported as "enabled". The latter includes all 
-  # Remote Adapters, also when handled by a Robust Proxy Adapter. Hence, a 
-  # Robust Proxy Adapter currently disconnected from the Remote counterpart will 
+  # the other Adapters are always reported as "enabled". The latter includes all
+  # Remote Adapters, also when handled by a Robust Proxy Adapter. Hence, a
+  # Robust Proxy Adapter currently disconnected from the Remote counterpart will
   # still be reported as "enabled".
   # Support for clustering is an optional feature, available depending on
   # Edition and License Type.
@@ -3030,8 +3027,8 @@ mpn:
       # -- Mandatory. JDBC URL.
       jdbcUrl: jdbc:hsqldb:hsql://localhost:9001
 
-      # -- Mandatory. The name of the Secret containing the credentials.
-      # The Secret must contain the keys `user` and `password`.
+      # -- Mandatory. The name of the Secret containing the credentials. The
+      # Secret must contain the keys `user` and `password`.
       # The `hsql-factory-secret` Secret is provided out of the box and
       # contains the default `SA` user with empty password.
       credentialsSecretRef: hsql-factory-secret
@@ -3393,7 +3390,7 @@ mpn:
 
         # -- (object) Mandatory if `serviceLevel` is set to `dry_run` or
         # `production`. The ConfigMap name and key where the JSON descriptor for
-        # the Service Account credentials of this project on Firebase console is
+        # the service account credentials of this project on Firebase console is
         # stored.
         # See the General Concepts document for more information on how to
         # obtain this file.
@@ -3712,7 +3709,7 @@ load:
   # A zero value means a potentially unlimited number of threads.
   serverPoolMaxSize: 1000
 
-  # -- (int) Optional but mandatory if `load.serverPoolMaxSize` is set to `0`.
+  # -- Optional but mandatory if `load.serverPoolMaxSize` is set to `0`.
   # Maximum number of idle threads allowed for the `SERVER` internal pool,
   # which is devoted to the management of the client requests.
   # Put in a different way, it is the minimum number of threads that can be
@@ -4184,7 +4181,7 @@ adapters:
         # settings, are optional, both with default `1`. In fact, it is not
         # expected that more than one thread will ever be needed, since the
         # implementations of the message-processing method are required to be
-        # fast and non-blocking and to perform any slow processing 
+        # fast and non-blocking and to perform any slow processing
         # asynchronously.
         #
         # On the other hand, configuring the pool is recommended, to constrain
@@ -5168,7 +5165,7 @@ adapters:
             prefix:
 
             # -- (object) Optional but only effective if `prefix` is set. Map of
-            # custom initialization parameters to be sent to the remote 
+            # custom initialization parameters to be sent to the remote
             # counterpart.
             # Every key is the name of the parameter and must start with the
             # value specified in the `prefix` setting.
@@ -5322,7 +5319,7 @@ connectors:
       # official repository at startup. Once downloaded, the package will be
       # deployed to the `/deployed_adapters/kafka-connector` directory in the
       # container.
-      # Example: "2.1.1"
+      # Example: "2.1.2"
       fromGitHubRelease:
 
       # -- The URL from which to download the Kafka Connector zip package at
@@ -5340,7 +5337,7 @@ connectors:
         name:
 
         # -- The file path to the Kafka Connector zip package in the volume,
-        # e.g.: `/connectors/lightstreamer-kafka-connector-2.1.1.zip`.
+        # e.g.: `/connectors/lightstreamer-kafka-connector-2.1.2.zip`.
         filePath:
 
     # -- Mandatory. Defines the Kafka Connector Adapter Set and its unique ID,
@@ -5466,8 +5463,8 @@ connectors:
         # Possible values:
         # - `GROUP`: The internal Kafka Consumer joins a consumer group and uses
         #   the group coordination protocol (partition assignment, offset
-        #   commits via `__consumer_offsets`). The consumer group is identified
-        #   by the `groupId` parameter.
+        #   commits via __consumer_offsets). The consumer group is identified by
+        #   the `groupId` parameter.
         # - `MANUAL`: The internal Kafka Consumer operates independently, using
         #   manual partition assignment without joining any consumer group and
         #   without persisting offsets to Kafka. The `groupId` parameter is
@@ -5851,16 +5848,16 @@ connectors:
             # Static field mappings take precedence over wildcards.
             aLightstreamerFieldName: "#{extraction_expression}"
 
-            # COMMAND-mode field mapping. When the adapter operates in COMMAND 
+            # COMMAND-mode field mapping. When the adapter operates in COMMAND
             # mode (enabled by setting `snapshot.mode` to `COMMAND`, see below),
-            # each Lightstreamer item is managed as a dynamic table whose rows 
-            # are inserted, updated, and removed  through `ADD`, `UPDATE`, and 
+            # each Lightstreamer item is managed as a dynamic table whose rows
+            # are inserted, updated, and removed  through `ADD`, `UPDATE`, and
             # `DELETE` operations. Two mandatory fields are required in the
             # item's schema - `key` (the row identifier) and `command` (the
             # operation) - and the way they are mapped is a special case of the
             # general  mechanism:
             #
-            # - `key` is mapped explicitly by the user through the `fields.key` 
+            # - `key` is mapped explicitly by the user through the `fields.key`
             #   parameter, like any other field. It identifies the row each
             #   record refers to.
             # - `command` is NOT mapped: the connector synthesises it for every
