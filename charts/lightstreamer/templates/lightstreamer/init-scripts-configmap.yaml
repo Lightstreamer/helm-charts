@@ -101,7 +101,7 @@ data:
   */}}
   setup-adapters.sh: |
     #!/bin/bash
-    set -exuo pipefail
+    set -euo pipefail
 
     # Copy the adapter resources from source to destination
     function copy_resources {
