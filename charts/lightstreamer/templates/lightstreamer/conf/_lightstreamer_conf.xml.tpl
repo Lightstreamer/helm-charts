@@ -3429,16 +3429,12 @@ Render the Lightstreamer configuration file.
         templates provided in the distribution package for details.
         A zero value means a potentially unlimited number of threads.
         Default: 1000. -->
-    {{- $serverPoolMaxSize := .serverPoolMaxSize }}
+    {{- /* Do not use "default": an explicit 0 (unlimited) must be preserved */}}
+    {{- $serverPoolMaxSize := 1000 }}
     {{- if not (quote .serverPoolMaxSize | empty) }}
       {{- $serverPoolMaxSize = int .serverPoolMaxSize }}
-    <server_pool_max_size>{{ int .serverPoolMaxSize }}</server_pool_max_size>
-    {{- else }}
-      {{- $serverPoolMaxSize = 1000 }}
-    <!--
-    <server_pool_max_size>100</server_pool_max_size>
-    -->
     {{- end }}
+    <server_pool_max_size>{{ $serverPoolMaxSize }}</server_pool_max_size>
 
     <!--
         Optional, but mandatory if "server_pool_max_size" is set to 0.
@@ -3457,16 +3453,14 @@ Render the Lightstreamer configuration file.
         Default: 10, if "server_pool_max_size" is not defined;
         otherwise, the same as "server_pool_max_size", unless the latter
         is set to 0, i.e. unlimited, in which case this setting is mandatory. -->
+    {{- /* Do not use "default": an explicit 0 (no idle threads) must be preserved */}}
+    {{- $serverPoolMaxFree := 10 }}
     {{- if not (quote .serverPoolMaxFree | empty) }}
-    <server_pool_max_free>{{ int .serverPoolMaxFree }}</server_pool_max_free>
-    {{- else }}
-      {{- if eq $serverPoolMaxSize 0 }}
-        {{- fail "serverPoolMaxFree must be set if serverPoolMaxSize is 0" }}
-      {{- end }}
-    <!--
-    <server_pool_max_free>0</server_pool_max_free>
-    -->
+      {{- $serverPoolMaxFree = int .serverPoolMaxFree }}
+    {{- else if eq $serverPoolMaxSize 0 }}
+      {{- fail "serverPoolMaxFree must be set if serverPoolMaxSize is 0" }}
     {{- end }}
+    <server_pool_max_free>{{ $serverPoolMaxFree }}</server_pool_max_free>
 
     <!--
         Optional. Maximum number of tasks allowed to be queued to enter
