@@ -34,7 +34,9 @@ This guide covers deploying, configuring, and managing the Lightstreamer Broker 
     - [Community edition](#community-edition)
     - [Enterprise edition](#enterprise-edition)
   - [Server socket](#server-socket)
-    - [Multiple servers](#multiple-servers)
+    - [Reconfigure the default server](#reconfigure-the-default-server)
+    - [Add another server socket](#add-another-server-socket)
+    - [Replacing the default server](#replacing-the-default-server)
     - [TLS/SSL](#tlsssl)
     - [Information sent to clients](#information-sent-to-clients)
   - [Keystores](#keystores)
@@ -59,6 +61,7 @@ This guide covers deploying, configuring, and managing the Lightstreamer Broker 
       - [Availability on specific servers](#availability-on-specific-servers)
       - [Custom Dashboard URL path](#custom-dashboard-url-path)
     - [Health check](#health-check)
+    - [Readiness check](#readiness-check)
   - [Push session](#push-session)
   - [Mobile Push Notification](#mobile-push-notification)
   - [Web server](#web-server)
@@ -343,7 +346,7 @@ This sets `lightstreamer` as the base name used across all resources, regardless
 
 ### Common labels
 
-The [`commonLabels`](charts/lightstreamer/values.yaml#L29) setting accepts a map of labels that are applied to every resource created by the chart. This is useful for integrating with monitoring tools, cost attribution systems, or organisational tagging policies.
+The [`commonLabels`](charts/lightstreamer/values.yaml#L29) setting accepts a map of labels that are applied to every resource created by the chart. This is useful for integrating with monitoring tools, cost attribution systems, or organizational tagging policies.
 
 ```yaml
 commonLabels:
@@ -363,7 +366,7 @@ If you pull from a private registry, set `image.repository` to your registry pat
 ```yaml
 image:
   repository: my-registry.example.com/lightstreamer-custom
-  tag: "7.4.9"
+  tag: "8.0.0-alpha.1"
   pullPolicy: IfNotPresent
 
 imagePullSecrets:
@@ -415,8 +418,10 @@ For production cluster sizing, including why CPU limits are best omitted, see [R
 #### Probes
 
 [`deployment.probes`](charts/lightstreamer/values.yaml#L127) supports two modes for each probe type:
-- `serverRef`: routes the probe through the built-in Lightstreamer health check endpoint; set it to a server socket key defined in the [`servers`](#server-socket) section. The health check must be available on that server (see [Health check](#health-check)).
+- `serverRef`: routes the probe through the built-in Lightstreamer endpoint on the referenced server socket: `/lightstreamer/healthcheck` for `startup` and `liveness` (see [Health check](#health-check)), `/lightstreamer/readiness_check` for `readiness` (see [Readiness check](#readiness-check)). The corresponding endpoint must be available on that server or the chart will fail at render time.
 - `default`: a raw Kubernetes probe spec (e.g. `httpGet`, `tcpSocket`) for custom setups.
+
+The `readiness` probe accepts one additional field on top of `serverRef`: [`checkScriptRef`](charts/lightstreamer/values.yaml#L205), a reference to a ConfigMap containing a shell script. If set, the chart renders the probe as an `exec` probe that runs, inside the container, `curl <endpoint> | <script>`: the JSON body returned by `/lightstreamer/readiness_check` is piped into the script on standard input, and the Pod is marked ready when the script exits `0`. Use this if the endpoint's HTTP status is not enough and readiness has to be decided from the Adapter Set state carried in the JSON body. Without `checkScriptRef`, a `serverRef`-based readiness probe issues a plain HTTP `GET` and passes as long as the server returns HTTP `200`.
 
 Probe tuning fields (`initialDelaySeconds`, `periodSeconds`, `failureThreshold`, etc.) are set directly on the probe, alongside the mode.
 
@@ -434,11 +439,17 @@ deployment:
     readiness:
       enabled: true
       serverRef: defaultServer
-      initialDelaySeconds: 10
+      checkScriptRef:
+        name: readiness-script-map    # ConfigMap containing the readiness script
+        key: readiness.sh             # script filename inside the ConfigMap
 ```
 
 > [!TIP]
 > A `startup` probe prevents the `liveness` probe from killing the Pod during initialization. This is especially useful when the broker needs time to load adapters or establish connector connections.
+
+The ConfigMap referenced by `checkScriptRef` is not created by the chart. You must create it separately (for example with `kubectl create configmap`) before installing the release. The full runtime contract (stdin format, exit semantics, handling of unreachable endpoints) is documented alongside [`checkScriptRef`](charts/lightstreamer/values.yaml#L205) in `values.yaml`.
+
+For a worked example combining a `startup` probe, a `checkScriptRef`-based readiness probe, and tuning-parameter rationale, see the [In-Process Adapter example](examples/in-process-adapters/) and its [`values.yaml`](examples/in-process-adapters/values.yaml).
 
 #### Environment and initialization
 
@@ -545,17 +556,20 @@ deployment:
 
 ### Service
 
-The [`service`](charts/lightstreamer/values.yaml#L275) section configures the Kubernetes Service that exposes Lightstreamer. Each entry in `service.ports` maps a Service port to a Lightstreamer server socket by name. The chart resolves `targetPort` to the actual container port defined in the [`servers`](#server-socket) section. The referenced server socket must be enabled through [`servers.<name>.enabled`](charts/lightstreamer/values.yaml#L715); otherwise, the chart fails with an error.
+The [`service`](charts/lightstreamer/values.yaml#L312) section configures the Kubernetes Service that exposes Lightstreamer. Each entry in `service.ports` maps a Service port to a Lightstreamer server socket by name. The chart resolves `targetPort` to the actual container port defined in the [`servers`](#server-socket) section. The referenced server socket must be enabled through [`servers.<name>.enabled`](charts/lightstreamer/values.yaml#L759); otherwise, the chart fails with an error.
 
 ```yaml
 service:
   type: ClusterIP
   ports:
+    # Default entry, targeting the built-in defaultServer.
     - port: 8080
-      targetPort: httpServer      # references servers.httpServer
-      name: http
+      targetPort: defaultServer
+      name: default-service
+
+    # Additional entry, targeting a server socket added under `servers`.
     - port: 8443
-      targetPort: httpsServer     # references servers.httpsServer
+      targetPort: httpsServer     # must match an enabled entry in `servers`
       name: https
 ```
 
@@ -563,9 +577,9 @@ Use `NodePort` or `LoadBalancer` for direct external access outside of Ingress. 
 
 ### Ingress
 
-The [`ingress`](charts/lightstreamer/values.yaml#L331) section creates a Kubernetes Ingress resource to route external HTTP/S traffic to the Lightstreamer Service. Ingress is disabled by default.
+The [`ingress`](charts/lightstreamer/values.yaml#L368) section creates a Kubernetes Ingress resource to route external HTTP/S traffic to the Lightstreamer Service. Ingress is disabled by default.
 
-Each entry in `ingress.rules` defines a host and its routing paths. The optional `backendPortName` on each path references a Service port by name (matching an entry in [`service.ports`](#service)) and defaults to the first port name. If no rules are defined and a single Service port exists, the Ingress automatically creates a `defaultBackend` routing to that port. With multiple Service ports and no rules, [`defaultBackend`](charts/lightstreamer/values.yaml#L371) must be set explicitly. `defaultBackend` can also coexist with `rules` to catch requests that do not match any rule.
+Each entry in `ingress.rules` defines a host and its routing paths. The optional `backendPortName` on each path references a Service port by name (matching an entry in [`service.ports`](#service)) and defaults to the first port name. If no rules are defined and a single Service port exists, the Ingress automatically creates a `defaultBackend` routing to that port. With multiple Service ports and no rules, [`ingress.defaultBackend`](charts/lightstreamer/values.yaml#L408) must be set explicitly. `defaultBackend` can also coexist with `rules` to catch requests that do not match any rule.
 
 ```yaml
 ingress:
@@ -623,9 +637,11 @@ ingress:
 > [!NOTE]
 > On OpenShift, the built-in HAProxy router processes standard Ingress resources automatically. Replace the `className` and nginx-specific annotations with the equivalent OpenShift annotations, for example `haproxy.router.openshift.io/timeout: 3600s` for connection timeouts. For advanced TLS modes such as re-encrypt, use an OpenShift Route instead.
 
+See the [`ingress`](charts/lightstreamer/values.yaml#L368) section of `values.yaml` for full details.
+
 ### Autoscaling
 
-The [`autoscaling`](charts/lightstreamer/values.yaml#L379) section enables a Kubernetes Horizontal Pod Autoscaler (HPA). If enabled, the HPA overrides [`deployment.replicas`](#replicas-and-update-strategy) and manages the replica count automatically.
+The [`autoscaling`](charts/lightstreamer/values.yaml#L416) section enables a Kubernetes Horizontal Pod Autoscaler (HPA). If enabled, the HPA overrides [`deployment.replicas`](#replicas-and-update-strategy) and manages the replica count automatically.
 
 > [!IMPORTANT]
 > Lightstreamer sessions are stateful: a Pod removed by scale-down drops its active client connections. Consider setting [`cluster.maxSessionDurationMinutes`](#cluster) to bound session lifetime so connections are closed gracefully before a Pod is terminated.
@@ -640,7 +656,7 @@ autoscaling:
 
 ### License
 
-The [`license`](charts/lightstreamer/values.yaml#L404) section configures the edition and license type for the Lightstreamer Broker.
+The [`license`](charts/lightstreamer/values.yaml#L441) section configures the edition and license type for the Lightstreamer Broker.
 
 Two editions are available:
 
@@ -659,8 +675,8 @@ See the [Software License Agreement](https://lightstreamer.com/distros/ls-server
 
 To configure the Community edition:
 
-1. Set [`edition`](charts/lightstreamer/values.yaml#L412) to `COMMUNITY`
-2. Set [`enabledCommunityEditionClientApi`](charts/lightstreamer/values.yaml#L435) with the Client API to use with the free license
+1. Set [`edition`](charts/lightstreamer/values.yaml#L449) to `COMMUNITY`
+2. Set [`enabledCommunityEditionClientApi`](charts/lightstreamer/values.yaml#L472) with the Client API to use with the free license
 
 ```yaml
 license:
@@ -679,9 +695,9 @@ Contact _info@lightstreamer.com_ for evaluation without session limits or for pr
 
 To configure the `ENTERPRISE` edition with a customer license:
 
-1. Set [`edition`](charts/lightstreamer/values.yaml#L412) to `ENTERPRISE`.
-2. Set [`enterprise.licenseType`](charts/lightstreamer/values.yaml#L450) to specify license type.
-3. Set [`enterprise.contractId`](charts/lightstreamer/values.yaml#L454) with your contract identifier.
+1. Set [`edition`](charts/lightstreamer/values.yaml#L449) to `ENTERPRISE`.
+2. Set [`enterprise.licenseType`](charts/lightstreamer/values.yaml#L487) to specify license type.
+3. Set [`enterprise.contractId`](charts/lightstreamer/values.yaml#L491) with your contract identifier.
 4. Configure license validation using one of these methods:
 
    **Online validation**
@@ -695,9 +711,9 @@ To configure the `ENTERPRISE` edition with a customer license:
      --namespace <namespace>
    ```
 
-   2. Set [`enterprise.licenseValidation`](charts/lightstreamer/values.yaml#L467) to `ONLINE`.
+   2. Set [`enterprise.licenseValidation`](charts/lightstreamer/values.yaml#L506) to `ONLINE`.
 
-   3. Configure [`enterprise.onlinePasswordSecretRef`](charts/lightstreamer/values.yaml#L475) with the name and the key of the Secret generated at step 1.
+   3. Configure [`enterprise.onlinePasswordSecretRef`](charts/lightstreamer/values.yaml#L514) with the name and the key of the Secret generated at step 1.
 
    ```yaml
    license:
@@ -722,9 +738,9 @@ To configure the `ENTERPRISE` edition with a customer license:
      --namespace <namespace>
    ```
 
-   2. Set [`enterprise.licenseValidation`](charts/lightstreamer/values.yaml#L467) to `FILE`.
+   2. Set [`enterprise.licenseValidation`](charts/lightstreamer/values.yaml#L506) to `FILE`.
 
-   3. Configure [`enterprise.filePathSecretRef`](charts/lightstreamer/values.yaml#L482) with the name and the key of the Secret generated at step 1.
+   3. Configure [`enterprise.filePathSecretRef`](charts/lightstreamer/values.yaml#L521) with the name and the key of the Secret generated at step 1.
 
    ```yaml
    license:
@@ -738,72 +754,77 @@ To configure the `ENTERPRISE` edition with a customer license:
          key: license.lic             # Secret key from step 1
    ```
 
-See the [`license`](charts/lightstreamer/values.yaml#L404) section of `values.yaml` for full details.
+See the [`license`](charts/lightstreamer/values.yaml#L441) section of `values.yaml` for full details.
 
 ### Server socket
 
-To configure a new server socket, add a new entry to the [`servers`](charts/lightstreamer/values.yaml#L705) section with the following mandatory settings:
+The [`servers`](charts/lightstreamer/values.yaml#L751) section defines the HTTP/S listening sockets exposed by the Broker. The chart ships with one pre-configured entry, `defaultServer`, listening on port `8080` (`enableHttps: false`, name `"Lightstreamer HTTP Server"`), which the default [`service.ports[0].targetPort`](charts/lightstreamer/values.yaml#L348) already references. So a minimal deployment exposes one working socket without further configuration.
 
-- [`name`](charts/lightstreamer/values.yaml#L722): a unique name for the server socket
-- [`port`](charts/lightstreamer/values.yaml#L725): the port number the server socket will listen on
+There are three ways to customize the socket layout:
 
-Moreover, set the [`enabled`](charts/lightstreamer/values.yaml#L715) flag to `true` to include the server socket in the deployment.
+#### Reconfigure the default server
+
+Override individual keys under `servers.defaultServer`, for example, to rename it, change the port, or enable HTTPS:
 
 ```yaml
 servers:
-  myServerConfiguration:
-    enabled: true
-    name: "My Lightstreamer server"
-    port: 8080
+  defaultServer:
+    port: 9090
+    name: "My HTTPS Server"
+    enableHttps: true
+    sslConfig:
+      keystoreRef: serverKeyStore
 ```
 
-Apart from `name` and `port`, settings that the new server socket does not specify take the defaults shown for [`servers.defaultServer`](charts/lightstreamer/values.yaml#L710) in `values.yaml`.
+Because the Service already targets `defaultServer`, no `service` changes are needed.
 
-The optional [`portType`](charts/lightstreamer/values.yaml#L773) setting declares how a socket will be used. The default `GENERAL_PURPOSE` accepts all traffic. In clustered deployments, `CREATE_ONLY` and `CONTROL_ONLY` separate session-creation ports from control-link ports (see [Cluster](#cluster)). `PRIORITY` provides a fast-track port that bypasses backpressure queues, which makes it ideal for the [Monitoring Dashboard](#monitoring-dashboard) during overload scenarios.
+#### Add another server socket
 
-> [!IMPORTANT]
-> If you do not want to include the default server socket configuration (`defaultServer`) in the deployment, explicitly disable it as follows:
-> ```yaml
-> servers:
->   defaultServer:
->     enabled: false
-> ```
+Add sibling entries under `servers.<name>` with the following mandatory settings:
 
-See the [`servers.defaultServer`](charts/lightstreamer/values.yaml#L710) section of `values.yaml` for full details.
+- [`name`](charts/lightstreamer/values.yaml#L766): a unique name for the server socket
+- [`port`](charts/lightstreamer/values.yaml#L769): the port number the server socket will listen on
 
-#### Multiple servers
-
-The Lightstreamer Broker supports managing multiple server sockets. You can define multiple server socket configurations by adding entries under the `servers` section in your values file. Each configuration must specify a unique name and port.
+A server socket is enabled unless its [`enabled`](charts/lightstreamer/values.yaml#L759) flag is set to `false`. Any number of entries can coexist:
 
 ```yaml
-# Multiple server socket configurations
 servers:
-  # Server socket listening on port 8081
+  # The built-in default server stays enabled on port 8080.
+
   httpServer1:
     enabled: true
     name: "HTTP Server 1"
     port: 8081
 
-  # Server socket listening on port 8082
   httpServer2:
     enabled: true
     name: "HTTP Server 2"
     port: 8082
-
-  # Server socket listening on port 8083
-  httpServer3:
-    enabled: true
-    name: "HTTP Server 3"
-    port: 8083
 ```
 
-> [!TIP]
-> Ensure that any unused server configurations are explicitly disabled by setting their `enabled` flag to `false`. For example:
-> ```yaml
-> servers:
->   unusedServer:
->     enabled: false
-> ```
+Apart from `name` and `port`, settings that the new server socket does not specify take the defaults shown for [`servers.defaultServer`](charts/lightstreamer/values.yaml#L756) in `values.yaml`.
+
+The optional [`portType`](charts/lightstreamer/values.yaml#L817) setting declares how a socket will be used. The default `GENERAL_PURPOSE` accepts all traffic. In clustered deployments, `CREATE_ONLY` and `CONTROL_ONLY` separate session-creation ports from control-link ports (see [Cluster](#cluster)). `PRIORITY` provides a fast-track port that bypasses backpressure queues, ideal for the [Monitoring Dashboard](#monitoring-dashboard) during overload scenarios.
+
+#### Replacing the default server
+
+To retire `defaultServer` entirely, disable it, define at least one other enabled socket, and point the default `service.ports[0].targetPort` at the replacement:
+
+```yaml
+servers:
+  defaultServer:
+    enabled: false           # disable the built-in default server
+  myServer:
+    enabled: true
+    name: "My Lightstreamer server"
+    port: 8080
+
+service:
+  ports:
+    - port: 8080
+      targetPort: myServer   # was: defaultServer
+      name: default-service
+```
 
 #### TLS/SSL
 
@@ -811,7 +832,7 @@ To enable TLS/SSL on a server socket:
 
 1. Create the required Kubernetes Secrets and define a keystore entry as described in the [Keystores](#keystores) section.
 
-2. Set [`enableHttps`](charts/lightstreamer/values.yaml#L733) to `true` on the target server and reference the keystore in [`sslConfig`](charts/lightstreamer/values.yaml#L902):
+2. Set [`enableHttps`](charts/lightstreamer/values.yaml#L777) to `true` on the target server and reference the keystore in [`sslConfig`](charts/lightstreamer/values.yaml#L961):
 
    ```yaml
    servers:
@@ -823,9 +844,9 @@ To enable TLS/SSL on a server socket:
 
 If client certificate verification is required, create a truststore the same way and reference it via `truststoreRef` in the `sslConfig`.
 
-**Cipher and protocol hardening**: By default, [`sslConfig.removeProtocols`](charts/lightstreamer/values.yaml#L1021) disables `SSL`, `TLSv1`, and `TLSv1.1`, so only TLS 1.2 and later are available. Cipher suites are not filtered, so the defaults of the JVM's Security Provider apply. For production, also restrict the cipher suites to prevent clients from negotiating weak encryption. Two approaches are available. For cipher suites and for protocols, the allow and remove settings are mutually exclusive:
+**Cipher and protocol hardening**: By default, [`sslConfig.removeProtocols`](charts/lightstreamer/values.yaml#L1079) disables `SSL`, `TLSv1`, and `TLSv1.1`, so only TLS 1.2 and later are available. Cipher suites are not filtered, so the defaults of the JVM's Security Provider apply. For production, also restrict the cipher suites to prevent clients from negotiating weak encryption. Two approaches are available. For cipher suites and for protocols, the allow and remove settings are mutually exclusive:
 
-- **Allowlist**: specify only the cipher suites and protocols you want to permit via [`sslConfig.allowCipherSuites`](charts/lightstreamer/values.yaml#L942) and [`sslConfig.allowProtocols`](charts/lightstreamer/values.yaml#L1002):
+- **Allowlist**: specify only the cipher suites and protocols you want to permit via [`sslConfig.allowCipherSuites`](charts/lightstreamer/values.yaml#L1001) and [`sslConfig.allowProtocols`](charts/lightstreamer/values.yaml#L1061):
 
   ```yaml
   servers:
@@ -846,7 +867,7 @@ If client certificate verification is required, create a truststore the same way
 
   Because `removeProtocols` has a default value, set it to `[]` if you use `allowProtocols`. Otherwise, the chart fails with an error.
 
-- **Denylist**: remove specific cipher suites and protocols by regex pattern via [`sslConfig.removeCipherSuites`](charts/lightstreamer/values.yaml#L960) and [`sslConfig.removeProtocols`](charts/lightstreamer/values.yaml#L1021):
+- **Denylist**: remove specific cipher suites and protocols by regex pattern via [`sslConfig.removeCipherSuites`](charts/lightstreamer/values.yaml#L1019) and [`sslConfig.removeProtocols`](charts/lightstreamer/values.yaml#L1079):
 
   ```yaml
   servers:
@@ -867,7 +888,7 @@ If client certificate verification is required, create a truststore the same way
   Helm replaces lists instead of merging them, so if you set `removeProtocols`, include the default entries you want to keep, as in the example.
 
 > [!TIP]
-> To see which cipher suites and protocols are enabled, set the [`logging.loggers.lightstreamerLogger.subLoggers.io.ssl`](charts/lightstreamer/values.yaml#L1547) sublogger to `DEBUG`. The lists are logged at startup:
+> To see which cipher suites and protocols are enabled, set the [`logging.loggers.lightstreamerLogger.subLoggers.io.ssl`](charts/lightstreamer/values.yaml#L1619) sublogger to `DEBUG`. The lists are logged at startup:
 > ```yaml
 > logging:
 >   loggers:
@@ -876,20 +897,20 @@ If client certificate verification is required, create a truststore the same way
 >         io.ssl: DEBUG
 > ```
 
-See the [`servers.defaultServer.sslConfig`](charts/lightstreamer/values.yaml#L902) section of `values.yaml` for full details.
+See the [`servers.defaultServer.sslConfig`](charts/lightstreamer/values.yaml#L961) section of `values.yaml` for full details.
 
 #### Information sent to clients
 
 Upon connection, the Broker sends clients some details of the server socket configuration:
 
-- The [`name`](charts/lightstreamer/values.yaml#L722) of the server socket that handled the request, exposed by the client SDKs as `serverSocketName`. Choose names that don't reveal internal details.
-- The client's IP address as determined by the Broker, exposed by the client SDKs as `clientIp`. In Kubernetes, the Broker usually sees the address of the Ingress controller, the load balancer or the node instead of the client's public address. For this reason, [`clientIdentification.enablePrivate`](charts/lightstreamer/values.yaml#L842) is `true` by default on every server socket, so the address isn't sent. Keep this setting unless you have configured [`clientIdentification.skipLocalForwards`](charts/lightstreamer/values.yaml#L890) or [`clientIdentification.enableProxyProtocol`](charts/lightstreamer/values.yaml#L860) so that the Broker determines the public address.
+- The [`name`](charts/lightstreamer/values.yaml#L766) of the server socket that handled the request, exposed by the client SDKs as `serverSocketName`. Choose names that don't reveal internal details.
+- The client's IP address as determined by the Broker, exposed by the client SDKs as `clientIp`. In Kubernetes, the Broker usually sees the address of the Ingress controller, the load balancer or the node instead of the client's public address. For this reason, [`clientIdentification.enablePrivate`](charts/lightstreamer/values.yaml#L900) is `true` by default on every server socket, so the address isn't sent. Keep this setting unless you have configured [`clientIdentification.skipLocalForwards`](charts/lightstreamer/values.yaml#L949) or [`clientIdentification.enableProxyProtocol`](charts/lightstreamer/values.yaml#L918) so that the Broker determines the public address.
 
-See the [`servers.defaultServer.clientIdentification`](charts/lightstreamer/values.yaml#L832) section of `values.yaml` for full details.
+See the [`servers.defaultServer.clientIdentification`](charts/lightstreamer/values.yaml#L890) section of `values.yaml` for full details.
 
 ### Keystores
 
-The [`keystores`](charts/lightstreamer/values.yaml#L1113) section defines named credential bundles referenced by any TLS/SSL-related setting across the chart: server socket TLS, Proxy Adapter TLS, JMX connector TLS, and Kafka Connector TLS. Define each keystore once and reference it by name wherever a `keystoreRef` or `truststoreRef` is required.
+The [`keystores`](charts/lightstreamer/values.yaml#L1173) section defines named credential bundles referenced by any TLS/SSL-related setting across the chart: server socket TLS, Proxy Adapter TLS, JMX connector TLS, and Kafka Connector TLS. Define each keystore once and reference it by name wherever a `keystoreRef` or `truststoreRef` is required.
 
 #### Creating a keystore
 
@@ -919,7 +940,7 @@ Before defining a keystore entry, create the required Kubernetes Secrets:
      --namespace <namespace>
    ```
 
-Then add a named entry to the [`keystores`](charts/lightstreamer/values.yaml#L1113) section:
+Then add a named entry to the [`keystores`](charts/lightstreamer/values.yaml#L1173) section:
 
 ```yaml
 keystores:
@@ -936,15 +957,15 @@ keystores:
     #   key: <key>
 ```
 
-Supported [`type`](charts/lightstreamer/values.yaml#L1135) values:
+Supported [`type`](charts/lightstreamer/values.yaml#L1195) values:
 - `JKS`: Sun/Oracle proprietary format, available in every Java installation
 - `PKCS12`: industry-standard format supported by all modern Java installations; recommended for new deployments
 
-Once defined, reference the entry by its name wherever a `keystoreRef` or `truststoreRef` is required, for example in a server socket [`servers.defaultServer.sslConfig`](charts/lightstreamer/values.yaml#L902), the JMX [`management.jmx.rmiConnector.sslConfig`](charts/lightstreamer/values.yaml#L2090), a Proxy Adapter [`adapters.<adapterSetName>.metadataProvider.proxyMetadataAdapter.sslConfig`](charts/lightstreamer/values.yaml#L4108), or a Kafka Connector connection [`connectors.kafkaConnector.connections.<connectionName>.sslConfig`](charts/lightstreamer/values.yaml#L5072).
+Once defined, reference the entry by its name wherever a `keystoreRef` or `truststoreRef` is required, for example in a server socket [`servers.defaultServer.sslConfig`](charts/lightstreamer/values.yaml#L961), the JMX [`management.jmx.rmiConnector.sslConfig`](charts/lightstreamer/values.yaml#L2161), a Proxy Adapter [`adapters.<adapterSetName>.metadataProvider.proxyMetadataAdapter.sslConfig`](charts/lightstreamer/values.yaml#L4503), or a Kafka Connector connection [`connectors.kafkaConnector.connections.<connectionName>.sslConfig`](charts/lightstreamer/values.yaml#L5486).
 
 ### Global socket
 
-The [`globalSocket`](charts/lightstreamer/values.yaml#L1157) section defines timeout and size limits that apply to every server socket. The defaults are tuned for general-purpose deployments; for internet-facing scenarios, tighten read and handshake timeouts to reclaim threads from slow or abusive clients faster, and lower the request size limit to reject oversized payloads early. WebSocket frame sizing can also be adjusted here to balance memory usage against fragmentation overhead.
+The [`globalSocket`](charts/lightstreamer/values.yaml#L1217) section defines timeout and size limits that apply to every server socket. The defaults are tuned for general-purpose deployments; for internet-facing scenarios, tighten read and handshake timeouts to reclaim threads from slow or abusive clients faster, and lower the request size limit to reject oversized payloads early. WebSocket frame sizing can also be adjusted here to balance memory usage against fragmentation overhead.
 
 ```yaml
 globalSocket:
@@ -955,12 +976,12 @@ globalSocket:
 
 ### Security
 
-The [`security`](charts/lightstreamer/values.yaml#L1220) section controls the cross-origin policies for browser-based clients and the server identification behaviour.
+The [`security`](charts/lightstreamer/values.yaml#L1280) section controls the cross-origin policies for browser-based clients and the server identification behavior.
 
 By default, the Broker refuses access from any web page, even one on the local host:
 
-- No cross-origin rule is active, because the predefined [`crossDomainPolicy.allowAccessFrom.fromEveryWhere`](charts/lightstreamer/values.yaml#L1314) rule (`*` for scheme, host and port) is disabled.
-- [`enableProtectedJs`](charts/lightstreamer/values.yaml#L1245) is `true`, so JavaScript pages carrying user data cannot be imported through a `<script>` block.
+- No cross-origin rule is active, because the predefined [`crossDomainPolicy.allowAccessFrom.fromEveryWhere`](charts/lightstreamer/values.yaml#L1373) rule (`*` for scheme, host and port) is disabled.
+- [`enableProtectedJs`](charts/lightstreamer/values.yaml#L1305) is `true`, so JavaScript pages carrying user data cannot be imported through a `<script>` block.
 
 These policies only apply to browser-based JavaScript clients. They don't restrict other kinds of clients in any way.
 
@@ -987,21 +1008,19 @@ Each rule must set `enabled: true`; rules without it are ignored.
 
 If you relax these settings, read their documentation in `values.yaml` carefully. In particular, keep `enableProtectedJs` enabled unless you have to support Web or Node.js Client SDKs earlier than 8.0.0, which may need it disabled.
 
-By default, the Broker identifies itself to clients, for example through the `Server` HTTP response header, without version and build information, because [`serverIdentificationPolicy`](charts/lightstreamer/values.yaml#L1399) is set to `MINIMAL`. Keep this setting unless your security policies allow disclosing version information.
+By default, the Broker identifies itself to clients, for example through the `Server` HTTP response header, without version and build information, because [`serverIdentificationPolicy`](charts/lightstreamer/values.yaml#L1456) is set to `MINIMAL`. Keep this setting unless your security policies allow disclosing version information.
 
-See the [`security`](charts/lightstreamer/values.yaml#L1220) section of `values.yaml` for full details.
+See the [`security`](charts/lightstreamer/values.yaml#L1280) section of `values.yaml` for full details.
 
 ### Logging
 
-The provided logging settings are designed to meet the needs of most production environments. However, you can customize the configuration to suit specific requirements.
-
-See the [`logging`](charts/lightstreamer/values.yaml#L1402) section of `values.yaml` for full details.
+The [`logging`](charts/lightstreamer/values.yaml#L1459) section configures the Broker's loggers and appenders. The provided settings are designed to meet the needs of most production environments, but you can customize them to suit specific requirements.
 
 #### Primary loggers
 
-The [`logging.loggers`](charts/lightstreamer/values.yaml#L1443) section defines the primary loggers used by the Lightstreamer Broker. The main logger is [`lightstreamerLogger`](charts/lightstreamer/values.yaml#L1505), which captures all major Broker activity. Two monitor loggers, [`lightstreamerMonitorText`](charts/lightstreamer/values.yaml#L1465) and [`lightstreamerMonitorTAB`](charts/lightstreamer/values.yaml#L1478), emit periodic statistics in text and tabular formats. Dedicated loggers cover health checks ([`lightstreamerHealthCheck`](charts/lightstreamer/values.yaml#L1723)) and Proxy Adapter activity ([`lightstreamerProxyAdapters`](charts/lightstreamer/values.yaml#L1740)).
+The [`logging.loggers`](charts/lightstreamer/values.yaml#L1500) section defines the primary loggers used by the Lightstreamer Broker. The main logger is [`lightstreamerLogger`](charts/lightstreamer/values.yaml#L1571), which captures all major Broker activity. Two monitor loggers, [`lightstreamerMonitorText`](charts/lightstreamer/values.yaml#L1531) and [`lightstreamerMonitorTAB`](charts/lightstreamer/values.yaml#L1544), emit periodic statistics in text and tabular formats. Dedicated loggers cover health checks ([`lightstreamerHealthCheck`](charts/lightstreamer/values.yaml#L1818)) and Proxy Adapter activity ([`lightstreamerProxyAdapters`](charts/lightstreamer/values.yaml#L1835)).
 
-Each logger accepts a `level` (`OFF`, `FATAL`, `ERROR`, `WARN`, `INFO`, `DEBUG`, `TRACE`) and an `appenders` list referencing entries from [`logging.appenders`](charts/lightstreamer/values.yaml#L1783).
+Each logger accepts a `level` (`OFF`, `FATAL`, `ERROR`, `WARN`, `INFO`, `DEBUG`, `TRACE`) and an `appenders` list referencing entries from [`logging.appenders`](charts/lightstreamer/values.yaml#L1879).
 
 ```yaml
 logging:
@@ -1017,7 +1036,7 @@ logging:
 
 #### Subloggers
 
-The [`logging.loggers.lightstreamerLogger.subLoggers`](charts/lightstreamer/values.yaml#L1519) section allows you to define logging levels for subloggers of `lightstreamerLogger`. Subloggers inherit appenders from their parent logger.
+The [`logging.loggers.lightstreamerLogger.subLoggers`](charts/lightstreamer/values.yaml#L1585) section allows you to define logging levels for subloggers of `lightstreamerLogger`. Subloggers inherit appenders from their parent logger.
 
 ```yaml
 logging:
@@ -1031,7 +1050,7 @@ logging:
 
 #### Other loggers
 
-The default configuration includes loggers for third-party libraries used by the Broker. These loggers typically do not require modification. Refer to the comments in the [values.yaml](charts/lightstreamer/values.yaml#L1750) file for more details.
+The default configuration includes loggers for third-party libraries used by the Broker. These loggers typically do not require modification. Refer to the comments in the [values.yaml](charts/lightstreamer/values.yaml#L1845) file for more details.
 
 ```yaml
 logging:
@@ -1049,7 +1068,7 @@ logging:
 
 #### Extra loggers
 
-To define additional loggers, add entries to the [`logging.extraLoggers`](charts/lightstreamer/values.yaml#L1879) section. This is useful for custom logging requirements.
+To define additional loggers, add entries to the [`logging.extraLoggers`](charts/lightstreamer/values.yaml#L1975) section. This is useful for custom logging requirements.
 
 ```yaml
 logging:
@@ -1062,10 +1081,10 @@ logging:
 
 #### Appenders
 
-The [`logging.appenders`](charts/lightstreamer/values.yaml#L1407) section defines the appenders available for use by loggers. The default configuration includes:
+The [`logging.appenders`](charts/lightstreamer/values.yaml#L1464) section defines the appenders available for use by loggers. The default configuration includes:
 
-- [`dailyRolling`](charts/lightstreamer/values.yaml#L1412): a daily rolling file appender
-- [`console`](charts/lightstreamer/values.yaml#L1438): a console appender
+- [`dailyRolling`](charts/lightstreamer/values.yaml#L1469): a daily rolling file appender
+- [`console`](charts/lightstreamer/values.yaml#L1495): a console appender
 
 You can customize these appenders or define new ones.
 
@@ -1094,7 +1113,7 @@ To persist log files, configure the `DailyRollingFile` appender to write to a Ku
 
 1. **Define a volume**
 
-   Configure a volume in the [`deployment.extraVolumes`](charts/lightstreamer/values.yaml#L235) section. You can use various volume types:
+   Configure a volume in the [`deployment.extraVolumes`](charts/lightstreamer/values.yaml#L272) section. You can use various volume types:
 
    ```yaml
    deployment:
@@ -1129,13 +1148,15 @@ To persist log files, configure the `DailyRollingFile` appender to write to a Ku
          volumeRef: log-volume
    ```
 
+The chart mounts the referenced volume at `/logs/<volumeRef>` inside the container and rewrites the appender's `fileName` and `fileNamePattern` so log files land on it. In the example above, they are written to `/logs/log-volume/lightstreamer.log` (and `/logs/log-volume/lightstreamer-YYYY-MM-DD.log` for rolled files). Without `volumeRef`, the appender writes to `/logs/<fileName>` on the container's ephemeral filesystem and log files are lost when the Pod restarts.
+
 ### Management
 
-The [`management`](charts/lightstreamer/values.yaml#L1888) section covers operational concerns: JMX access for monitoring and management, the built-in Monitoring Dashboard, health check configuration, and various thresholds for Adapter call and thread pool monitoring. The sub-sections below cover the most commonly customized areas.
+The [`management`](charts/lightstreamer/values.yaml#L1984) section covers operational concerns: JMX access for monitoring and management, the built-in Monitoring Dashboard, health check configuration, and various thresholds for Adapter call and thread pool monitoring. The sub-sections below cover the most commonly customized areas.
 
 #### JMX
 
-The Lightstreamer Broker exposes a comprehensive set of monitoring metrics and management operations through JMX (Java Management Extensions). This is an optional feature that may not be included in your license.
+The Lightstreamer Broker exposes a comprehensive set of monitoring metrics and management operations through JMX (Java Management Extensions), configured in the [`management.jmx`](charts/lightstreamer/values.yaml#L2046) section. This is an optional feature that may not be included in your license.
 
 JMX support is designed to integrate with monitoring and management tools via two protocols:
 - _RMI_: the standard Java Remote Method Invocation protocol
@@ -1145,12 +1166,12 @@ See the [JMX API documentation](https://lightstreamer.com/ls-jmx-sdk/latest/api/
 
 ##### RMI Connector
 
-The RMI Connector, configured in the [`management.jmx.rmiConnector`](charts/lightstreamer/values.yaml#L1990) section, is enabled by default ([`enabled`](charts/lightstreamer/values.yaml#L1993)) and listens on TCP port `8888`, configurable through [`port.value`](charts/lightstreamer/values.yaml#L2018). Since JMX enables full server management, including shutdown, the chart ships the connector locked down: public access is disabled through [`enablePublicAccess`](charts/lightstreamer/values.yaml#L1999) and no users are configured in [`credentialSecrets`](charts/lightstreamer/values.yaml#L2010), so no JMX client can connect until you configure credentials. TLS/SSL is also disabled by default. The connector port is not exposed by the main [Service](#service), which only routes to server sockets, but it is still reachable on the Pod IP from within the cluster (see [Network access](#network-access)).
+The RMI Connector, configured in the [`management.jmx.rmiConnector`](charts/lightstreamer/values.yaml#L2063) section, is enabled by default ([`enabled`](charts/lightstreamer/values.yaml#L2066)) and listens on TCP port `8888`, configurable through [`port.value`](charts/lightstreamer/values.yaml#L2090). Since JMX enables full server management, including shutdown, the chart ships the connector locked down: public access is disabled through [`enablePublicAccess`](charts/lightstreamer/values.yaml#L2072) and no users are configured in [`credentialSecrets`](charts/lightstreamer/values.yaml#L2083), so no JMX client can connect until you configure credentials. TLS/SSL is also disabled by default. The connector port is not exposed by the main [Service](#service), which only routes to server sockets, but it is still reachable on the Pod IP from within the cluster (see [Network access](#network-access)).
 
 > [!NOTE]
 > If the RMI Connector is accessible (`enablePublicAccess: true` or `credentialSecrets` configured), the chart registers a `preStop` lifecycle hook that calls `LS.sh stop` for graceful server shutdown. With the default settings, the hook is omitted and Kubernetes terminates the container with `SIGKILL` after the grace period.
 
-If you don't need JMX access, disable the connector by setting [`enabled`](charts/lightstreamer/values.yaml#L1993) to `false`. Otherwise, configure it as described in the following sections. For production, we also recommend enabling TLS/SSL (if allowed by your license) and restricting network access to the connector port.
+If you don't need JMX access, disable the connector by setting [`enabled`](charts/lightstreamer/values.yaml#L2066) to `false`. Otherwise, configure it as described in the following sections. For production, we also recommend enabling TLS/SSL (if allowed by your license) and restricting network access to the connector port.
 
 ###### Authentication
 
@@ -1185,7 +1206,7 @@ The `LS.sh stop` command used by the `preStop` hook always authenticates with th
 
 ###### TLS/SSL
 
-To enable TLS/SSL communication, turn on the [`port.enableSsl`](charts/lightstreamer/values.yaml#L2022) flag and reference a keystore (see [Keystores](#keystores)) through [`sslConfig.keystoreRef`](charts/lightstreamer/values.yaml#L2099):
+To enable TLS/SSL communication, turn on the [`port.enableSsl`](charts/lightstreamer/values.yaml#L2094) flag and reference a keystore (see [Keystores](#keystores)) through [`sslConfig.keystoreRef`](charts/lightstreamer/values.yaml#L2170):
 
 ```yaml
 management:
@@ -1197,11 +1218,11 @@ management:
         keystoreRef: rmiKeystore # Reference to a keystore
 ```
 
-Cipher suites and protocols can be restricted in the same way as for server sockets (see [TLS/SSL](#tlsssl)). If you use `allowProtocols`, set `removeProtocols: []`, as for server sockets. See the [`management.jmx.rmiConnector.sslConfig`](charts/lightstreamer/values.yaml#L2090) section of `values.yaml` for full details.
+Cipher suites and protocols can be restricted in the same way as for server sockets (see [TLS/SSL](#tlsssl)). If you use `allowProtocols`, set `removeProtocols: []`, as for server sockets. See the [`management.jmx.rmiConnector.sslConfig`](charts/lightstreamer/values.yaml#L2161) section of `values.yaml` for full details.
 
 ###### Network access
 
-The connector port is not part of the main Service, but it is reachable on each Pod's IP address. An RMI client opens two connections: the first to the host and port in the access URL, the second to the address the Broker advertises. That address is [`hostname`](charts/lightstreamer/values.yaml#L2047) (by default the JVM default, normally the Pod IP) and [`dataPort.value`](charts/lightstreamer/values.yaml#L2032) (by default the same as `port.value`). The client must therefore reach the Pod directly on both.
+The connector port is not part of the main Service, but it is reachable on each Pod's IP address. An RMI client opens two connections: the first to the host and port in the access URL, the second to the address the Broker advertises. That address is [`hostname`](charts/lightstreamer/values.yaml#L2119) (by default the JVM default, normally the Pod IP) and [`dataPort.value`](charts/lightstreamer/values.yaml#L2104) (by default the same as `port.value`). The client must therefore reach the Pod directly on both.
 
 - From inside the cluster, use the Pod IP in the access URL, for example `service:jmx:rmi:///jndi/rmi://<pod-ip>:8888/lsjmx`.
 - From your workstation, set `hostname` to `localhost` and forward the connector port of a specific Pod, using the same local and remote port:
@@ -1218,9 +1239,6 @@ The connector port is not part of the main Service, but it is reachable on each 
   ```
 
   Then connect to `service:jmx:rmi:///jndi/rmi://localhost:8888/lsjmx`. If you set a separate `dataPort.value`, forward that port too. With `hostname: localhost`, clients inside the cluster can no longer complete the connection.
-
-> [!NOTE]
-> The dedicated management Service ([`management.jmx.service`](charts/lightstreamer/values.yaml#L1959)) is deprecated and will be removed in a future major release. It load-balances connections across all replicas, so with more than one replica you can't choose which Broker you manage, and RMI clients still connect directly to the Pod for the second connection.
 
 Any Pod in the cluster can reach the connector port. To restrict which clients can connect to it, apply a NetworkPolicy. For example, to allow JMX access only from Pods in a `monitoring` namespace:
 
@@ -1250,15 +1268,15 @@ spec:
 > [!IMPORTANT]
 > Once a NetworkPolicy selects the Lightstreamer Pods, all ingress traffic not explicitly allowed is denied. Include every server socket port your clients use, and make sure your cluster's network plugin enforces NetworkPolicies.
 
-See the [`management.jmx.rmiConnector`](charts/lightstreamer/values.yaml#L1990) section of `values.yaml` for full details.
+See the [`management.jmx.rmiConnector`](charts/lightstreamer/values.yaml#L2063) section of `values.yaml` for full details.
 
 #### Monitoring Dashboard
 
-The _Monitoring Dashboard_, configured in the [`management.dashboard`](charts/lightstreamer/values.yaml#L2227) section, provides a web interface for monitoring and managing a Lightstreamer Broker instance. It includes several tabs showing basic monitoring statistics in graphical form and a JMX Tree view that enables data viewing and management operations from the browser.
+The _Monitoring Dashboard_, configured in the [`management.dashboard`](charts/lightstreamer/values.yaml#L2299) section, provides a web interface for monitoring and managing a Lightstreamer Broker instance. It includes several tabs showing basic monitoring statistics in graphical form and a JMX Tree view that enables data viewing and management operations from the browser.
 
-Since the Dashboard enables remote management, including server shutdown, the chart ships it locked down: it is enabled, but public access is disabled through [`enablePublicAccess`](charts/lightstreamer/values.yaml#L2253), no users are configured in [`credentials`](charts/lightstreamer/values.yaml#L2260) and no server socket is listed in [`availableOnServers`](charts/lightstreamer/values.yaml#L2289), so it is not reachable until you configure users and server sockets. The JMX Tree is also disabled by default through [`enableJmxTree`](charts/lightstreamer/values.yaml#L2242).
+Since the Dashboard enables remote management, including server shutdown, the chart ships it locked down: it is enabled, but public access is disabled through [`enablePublicAccess`](charts/lightstreamer/values.yaml#L2425), no users are configured in [`credentials`](charts/lightstreamer/values.yaml#L2431) and no server socket is listed in [`availableOnServers`](charts/lightstreamer/values.yaml#L2460), so it is not reachable until you configure users and server sockets. The JMX Tree is also disabled by default through [`jmxTree.enabled`](charts/lightstreamer/values.yaml#L2317).
 
-If you don't need the Dashboard, disable it by setting [`enabled`](charts/lightstreamer/values.yaml#L2230) to `false`. Otherwise, configure it as described in the following sections. For production, we also recommend restricting the Dashboard to HTTPS server sockets (if allowed by your license) and customizing the URL path.
+If you don't need the Dashboard, disable it by setting [`enabled`](charts/lightstreamer/values.yaml#L2302) to `false`. Otherwise, configure it as described in the following sections. For production, we also recommend restricting the Dashboard to HTTPS server sockets (if allowed by your license) and customizing the URL path.
 
 ##### Authentication
 
@@ -1283,14 +1301,28 @@ To grant access to specific users, create Kubernetes Secrets and reference them 
    ```yaml
    management:
      dashboard:
-       enableJmxTree: true        # Globally enable JMX Tree view
-
+       jmxTree:
+         enabled: true            # Globally enable JMX Tree view
+   
        credentials:
          - secretRef: dashboard-user-1-secret
            enableJmxTreeVisibility: true  # Allow JMX Tree access
          - secretRef: dashboard-user-2-secret
            enableJmxTreeVisibility: false # Restrict JMX Tree access
    ```
+
+By default, the JMX Tree accepts only requests whose `Referer` header points to the Dashboard pages ([`jmxTree.enforceReferrer.enabled`](charts/lightstreamer/values.yaml#L2404)). If the Dashboard is reached through an Ingress or a proxy performing TLS termination, the Broker receives HTTP requests carrying an HTTPS referrer and refuses them. In that case, also set [`jmxTree.enforceReferrer.enableTlsTermination`](charts/lightstreamer/values.yaml#L2414) to `true`, so that such requests are accepted if the `X-Forwarded-Proto` header indicates `https`:
+
+```yaml
+management:
+  dashboard:
+    jmxTree:
+      enabled: true
+
+      enforceReferrer:
+        enabled: true
+        enableTlsTermination: true  # Behind an Ingress with TLS termination
+```
 
 ##### Availability on specific servers
 
@@ -1304,7 +1336,7 @@ management:
         enableJmxTreeVisibility: true  # Allow JMX Tree access
 ```
 
-To serve the Dashboard on all server sockets instead, set [`enableAvailabilityOnAllServers`](charts/lightstreamer/values.yaml#L2284) to `true`.
+To serve the Dashboard on all server sockets instead, set [`enableAvailabilityOnAllServers`](charts/lightstreamer/values.yaml#L2455) to `true`.
 
 The Dashboard is then available at `http(s)://<host>:<port>/dashboard` (or the [custom URL path](#custom-dashboard-url-path)), where `<host>` and `<port>` are those of the [Service](#service) or [Ingress](#ingress) exposing the referenced server socket.
 
@@ -1318,13 +1350,13 @@ management:
     urlPath: /monitoring  # Custom dashboard path
 ```
 
-See the [`management.dashboard`](charts/lightstreamer/values.yaml#L2227) section of `values.yaml` for full details.
+See the [`management.dashboard`](charts/lightstreamer/values.yaml#L2299) section of `values.yaml` for full details.
 
 #### Health check
 
-The [`management.healthCheck`](charts/lightstreamer/values.yaml#L2322) section configures the `/lightstreamer/healthcheck` endpoint, which load balancers and Kubernetes probes use to verify server responsiveness. The endpoint always returns `OK\r\n` (unless overridden via JMX).
+The [`management.healthCheck`](charts/lightstreamer/values.yaml#L2493) section configures the `/lightstreamer/healthcheck` endpoint, which load balancers and Kubernetes probes use to verify server responsiveness. The endpoint always returns `OK\r\n` (unless overridden via JMX).
 
-By default, the health check is not bound to any server socket. To make it reachable, either enable it on all sockets or restrict it to specific ones:
+By default, the health check is not bound to any server socket. To make it reachable, enable it on all sockets:
 
 ```yaml
 management:
@@ -1343,34 +1375,63 @@ management:
       - defaultServer
 ```
 
-If you use the Helm chart's built-in probe configuration with `serverRef` (see [Probes](#probes)), the referenced server must have the health check available; otherwise, the chart fails at render time.
+If using the Helm chart's built-in probe configuration with `serverRef` (see [Probes](#probes)), the referenced server must have the health check available, otherwise the chart will fail at render time.
+
+See the [`management.healthCheck`](charts/lightstreamer/values.yaml#L2493) section of `values.yaml` for full details.
+
+#### Readiness check
+
+The [`management.readinessCheck`](charts/lightstreamer/values.yaml#L2539) section configures the `/lightstreamer/readiness_check` endpoint, which reports the availability of the Adapter Sets currently loaded. Unlike the [Health check](#health-check), which is a plain liveness signal, the readiness check returns a JSON document mapping each Adapter Set to the state of its Metadata Adapter and Data Adapters. This enables adapter-aware readiness gating.
+
+Wiring on server sockets follows the same pattern as the health check. Expose it on every socket:
+
+```yaml
+management:
+  readinessCheck:
+    enableAvailabilityOnAllServers: true
+```
+
+Or restrict it to selected sockets:
+
+```yaml
+management:
+  readinessCheck:
+    enableAvailabilityOnAllServers: false
+
+    availableOnServers:
+      - defaultServer
+```
+
+If you use the Helm chart's built-in probe configuration with `serverRef` (see [Probes](#probes)), the referenced server must have the readiness check available, otherwise the chart will fail at render time. To turn the JSON body into the readiness decision, wire a custom script through [`deployment.probes.readiness.checkScriptRef`](charts/lightstreamer/values.yaml#L205). See [Probes](#probes) for the full pattern.
+
+See the [`management.readinessCheck`](charts/lightstreamer/values.yaml#L2539) section of `values.yaml` for full details.
 
 ### Push session
 
-The [`pushSession`](charts/lightstreamer/values.yaml#L2338) section tunes HTTP streaming and session behaviour.
+The [`pushSession`](charts/lightstreamer/values.yaml#L2555) section tunes HTTP streaming and session behavior.
 
 Key settings to consider for production:
 
 - `maxBufferSize` (default: `1000`): caps the number of update events kept per `ItemEventBuffer`. Applies to `RAW` and `COMMAND` mode and to any unfiltered subscription. Lower this to contain memory usage when many items are subscribed; raise it if bursts of updates must be preserved without loss.
 - `sessionRecoveryMillis` (default: `13000`): how long the server keeps sent-event history after a network-level interruption so the client can recover transparently. Tune in concert with client-side stalled-connection timeouts.
-- `subscriptionTimeoutMillis` (default: `5000`): how long subscriptions are kept alive after a session closes abruptly, avoiding unnecessary unsubscribe/resubscribe cycles when a client is simply refreshing the page.
-- `defaultKeepaliveMillis.value` (default: `5000`): longest write-inactivity time allowed on a streaming socket before a keepalive is sent. Clients can override this within the [`minKeepaliveMillis`](charts/lightstreamer/values.yaml#L2684) and [`maxKeepaliveMillis`](charts/lightstreamer/values.yaml#L2689) bounds.
-
+- `subscriptionTimeoutConfig.timeoutMillis` (default: `5000`): how long subscriptions are kept alive after a session closes abruptly, avoiding unnecessary unsubscribe/resubscribe cycles when a client is simply refreshing the page. The companion `subscriptionTimeoutConfig.scope` (default: `INTERRUPTION`) controls whether the delay applies only to session-interruption unsubscribes or to every unsubscribe.
+- `defaultKeepaliveMillis.value` (default: `5000`): longest write-inactivity time allowed on a streaming socket before a keepalive is sent. Clients can override this within the [`minKeepaliveMillis`](charts/lightstreamer/values.yaml#L2928) and [`maxKeepaliveMillis`](charts/lightstreamer/values.yaml#L2932) bounds.
 
 ```yaml
 pushSession:
   maxBufferSize: 500
   sessionRecoveryMillis: 15000
-  subscriptionTimeoutMillis: 5000
+  subscriptionTimeoutConfig:
+    timeoutMillis: 5000
   defaultKeepaliveMillis:
     value: 3000
 ```
 
-See the [`pushSession`](charts/lightstreamer/values.yaml#L2338) section of `values.yaml` for full details.
+See the [`pushSession`](charts/lightstreamer/values.yaml#L2555) section of `values.yaml` for full details.
 
 ### Mobile Push Notification
 
-The [`mpn`](charts/lightstreamer/values.yaml#L2743) section enables the Lightstreamer Mobile Push Notification (MPN) module, which bridges item subscriptions with Apple APNs and Google FCM so clients receive push notifications when the app is not in the foreground.
+The [`mpn`](charts/lightstreamer/values.yaml#L2986) section enables the Lightstreamer Mobile Push Notification (MPN) module, which bridges item subscriptions with Apple APNs and Google FCM so clients receive push notifications when the app is not in the foreground.
 
 The module requires a relational database for persistence (to survive restarts and support clustered deployments). Configure the JDBC connection and supply credentials via a Kubernetes Secret referenced by `mpn.hibernateConfig.connection.credentialsSecretRef` (must contain `user` and `password` keys):
 
@@ -1414,11 +1475,11 @@ In addition to the database, at least one Apple or Google application must be co
 > [!NOTE]
 > Mobile Push Notification support is an optional Enterprise edition feature.
 
-See the [`mpn`](charts/lightstreamer/values.yaml#L2743) section of `values.yaml` for full details.
+See the [`mpn`](charts/lightstreamer/values.yaml#L2986) section of `values.yaml` for full details.
 
 ### Web server
 
-The [`webServer`](charts/lightstreamer/values.yaml#L3192) section controls the Lightstreamer built-in static file server, which serves files from the `../pages` directory relative to the configuration folder.
+The [`webServer`](charts/lightstreamer/values.yaml#L3434) section controls the Lightstreamer built-in static file server, which serves files from the `../pages` directory relative to the configuration folder.
 
 The internal web server is disabled by default, as in most Kubernetes deployments static files are served by a dedicated web server or CDN. This setting doesn't affect the [Monitoring Dashboard](#monitoring-dashboard), whose availability is configured only through `management.dashboard`.
 
@@ -1426,7 +1487,7 @@ If you do need it, for example in a demo or all-in-one setup, enable it with `we
 
 - **Bake them into the custom image**: copy the files into the `/lightstreamer/pages` directory in your Dockerfile. This is the simplest approach when the pages are part of the build. See the [In-Process Adapter example](examples/in-process-adapters/) for a working setup.
 
-- **Mount a volume**: use [`pagesVolume`](charts/lightstreamer/values.yaml#L3220) to mount a volume containing your static resources (HTML pages, CSS, JavaScript, images, etc.). Define the volume in `deployment.extraVolumes` and reference it by name:
+- **Mount a volume**: use [`pagesVolume`](charts/lightstreamer/values.yaml#L3462) to mount a volume containing your static resources (HTML pages, CSS, JavaScript, images, etc.). Define the volume in `deployment.extraVolumes` and reference it by name:
 
 ```yaml
 deployment:
@@ -1447,11 +1508,11 @@ If `pagesVolume` is set, the chart mounts the volume and uses it as the root dir
 
 ### Cluster
 
-The [`cluster`](charts/lightstreamer/values.yaml#L3283) section configures multi-instance deployments where several Lightstreamer replicas run behind a load balancer.
+The [`cluster`](charts/lightstreamer/values.yaml#L3529) section configures multi-instance deployments where several Lightstreamer replicas run behind a load balancer.
 
-Setting [`controlLinkAddress`](charts/lightstreamer/values.yaml#L3304) tells each replica which address to return in the control link response so the client SDK can reach it directly for all subsequent requests. If the load balancer provides sticky sessions, this setting can be omitted. See [Session affinity approaches](#session-affinity-approaches) for configuration examples.
+Setting [`controlLinkAddress`](charts/lightstreamer/values.yaml#L3550) tells each replica which address to return in the control link response so the client SDK can reach it directly for all subsequent requests. If the load balancer provides sticky sessions, this setting can be omitted. See [Session affinity approaches](#session-affinity-approaches) for configuration examples.
 
-Setting [`maxSessionDurationMinutes`](charts/lightstreamer/values.yaml#L3345) bounds session lifetime. When the limit is reached, the session closes gracefully, allowing the next session to be assigned to a different replica. This is particularly useful in combination with [autoscaling](#autoscaling).
+Setting [`maxSessionDurationMinutes`](charts/lightstreamer/values.yaml#L3589) bounds session lifetime. When the limit is reached, the session closes gracefully, allowing the next session to be assigned to a different replica. This is particularly useful in combination with [autoscaling](#autoscaling).
 
 ```yaml
 cluster:
@@ -1471,9 +1532,9 @@ Actual sizing depends on the workload; see [Resource sizing](#resource-sizing) f
 
 Each broker instance should run on a dedicated node for the following reasons:
 
-- **Resource isolation**: the Lightstreamer Broker is designed to fully utilise available CPU and memory. Sharing a node with another replica, or with other workloads, introduces contention on CPU scheduling, garbage collection pauses, and network I/O, degrading throughput and latency for both instances.
+- **Resource isolation**: the Lightstreamer Broker is designed to fully utilize available CPU and memory. Sharing a node with another replica, or with other workloads, introduces contention on CPU scheduling, garbage collection pauses, and network I/O, degrading throughput and latency for both instances.
 - **Fault tolerance**: if a node fails, only one replica is lost. The remaining replicas continue serving their sessions without disruption.
-- **Predictable performance**: dedicated nodes eliminate noisy-neighbour effects, making capacity planning and load testing results reproducible.
+- **Predictable performance**: dedicated nodes eliminate noisy-neighbor effects, making capacity planning and load testing results reproducible.
 
 Use a hard Pod anti-affinity rule to enforce one replica per node:
 
@@ -1533,12 +1594,12 @@ sequenceDiagram
     participant R1 as Replica 1
     participant R2 as Replica 2
 
-    Note over C,R2: Phase 1 — Session creation
+    Note over C,R2: Phase 1: Session creation
     C->>LB: connect
     LB->>R2: route to any replica
     R2-->>C: controlLinkAddress = replica-2.example.com
 
-    Note over C,R2: Phase 2 — Control link
+    Note over C,R2: Phase 2: Control link
     C->>R2: control / poll / rebind (direct)
     R2-->>C: response
 ```
@@ -1593,7 +1654,7 @@ If sticky sessions are not available, `controlLinkAddress` must resolve to a spe
 
 ### Load
 
-The [`load`](charts/lightstreamer/values.yaml#L3348) section controls thread pool sizes and session limits. The Broker uses several internal thread pools at different stages of request processing, from accepting connections and parsing requests to dispatching updates and performing TLS handshakes. The defaults are sized for a general-purpose deployment; tune them when you have a clear picture of your traffic profile.
+The [`load`](charts/lightstreamer/values.yaml#L3592) section controls thread pool sizes and session limits. The Broker uses several internal thread pools at different stages of request processing, from accepting connections and parsing requests to dispatching updates and performing TLS handshakes. The defaults are sized for a general-purpose deployment; tune them when you have a clear picture of your traffic profile.
 
 ```yaml
 load:
@@ -1603,15 +1664,15 @@ load:
   handshakePoolSize: 4
 ```
 
-- [`maxSessions`](charts/lightstreamer/values.yaml#L3359): caps the total number of concurrent client sessions. Unset by default (unlimited). Set a limit as a safety ceiling against overload.
-- [`serverPoolMaxSize`](charts/lightstreamer/values.yaml#L3463) / [`serverPoolMaxQueue`](charts/lightstreamer/values.yaml#L3494): the `SERVER` pool handles client request processing, including potentially blocking Adapter calls. Increase `maxSize` (default: `1000`) if you see thread starvation under load; lower `serverPoolMaxQueue` (default: `100`) to shed load earlier rather than queue up.
-- [`acceptPoolMaxSize`](charts/lightstreamer/values.yaml#L3508): the `ACCEPT` pool handles parsing of incoming client requests. Defaults to the number of available cores.
-- [`eventsPoolSize`](charts/lightstreamer/values.yaml#L3416): the `EVENTS` pool dispatches update events received from Data Adapters to client sessions. Defaults to the number of available cores.
-- [`pumpPoolSize`](charts/lightstreamer/values.yaml#L3432): the `PUMP` pool integrates update events for each session and creates update commands for clients. Defaults to the number of available cores.
-- [`handshakePoolSize`](charts/lightstreamer/values.yaml#L3536): the `TLS-SSL HANDSHAKE` pool handles TLS/SSL handshakes on HTTPS listening sockets not configured to request a client certificate. Defaults to half the number of available cores. Only relevant if at least one server is configured with `enableHttps: true`. If client certificate authentication is enabled on a socket, the separate [`httpsAuthPoolMaxSize`](charts/lightstreamer/values.yaml#L3568) pool is used instead.
-- [`selectorPoolSize`](charts/lightstreamer/values.yaml#L3393): number of NIO selectors (each with its own thread) sharing the same I/O operation. Defaults to the number of available cores.
+- [`maxSessions`](charts/lightstreamer/values.yaml#L3604): caps the total number of concurrent client sessions. Unset by default (unlimited). Set a limit as a safety ceiling against overload.
+- [`serverPoolMaxSize`](charts/lightstreamer/values.yaml#L3710) / [`serverPoolMaxQueue`](charts/lightstreamer/values.yaml#L3741): the `SERVER` pool handles client request processing, including potentially blocking Adapter calls. Increase `maxSize` (default: `1000`) if you see thread starvation under load; lower `serverPoolMaxQueue` (default: `100`) to shed load earlier rather than queue up.
+- [`acceptPoolMaxSize`](charts/lightstreamer/values.yaml#L3754): the `ACCEPT` pool handles parsing of incoming client requests. Defaults to the number of available cores.
+- [`eventsPoolSize`](charts/lightstreamer/values.yaml#L3663): the `EVENTS` pool dispatches update events received from Data Adapters to client sessions. Defaults to the number of available cores.
+- [`pumpPoolSize`](charts/lightstreamer/values.yaml#L3679): the `PUMP` pool integrates update events for each session and creates update commands for clients. Defaults to the number of available cores.
+- [`handshakePoolSize`](charts/lightstreamer/values.yaml#L3782): the `TLS-SSL HANDSHAKE` pool handles TLS/SSL handshakes on HTTPS listening sockets not configured to request a client certificate. Defaults to half the number of available cores. Only relevant if at least one server is configured with `enableHttps: true`. If client certificate authentication is enabled on a socket, the separate [`httpsAuthPoolMaxSize`](charts/lightstreamer/values.yaml#L3819) pool is used instead.
+- [`selectorPoolSize`](charts/lightstreamer/values.yaml#L3640): number of NIO selectors (each with its own thread) sharing the same I/O operation. Defaults to the number of available cores.
 
-See the [`load`](charts/lightstreamer/values.yaml#L3348) section of `values.yaml` for full details.
+See the [`load`](charts/lightstreamer/values.yaml#L3592) section of `values.yaml` for full details.
 
 ### Adapters
 
@@ -1630,13 +1691,13 @@ See the chapter _The Adapters_ in the [_General Concepts_](https://lightstreamer
 
 #### Defining an Adapter Set
 
-To define an Adapter Set, add a new configuration to the [`adapters`](charts/lightstreamer/values.yaml#L3647) section with the following mandatory settings:
+To define an Adapter Set, add a new configuration to the [`adapters`](charts/lightstreamer/values.yaml#L3910) section with the following mandatory settings:
 
-- [`id`](charts/lightstreamer/values.yaml#L3658): a unique id for the Adapter Set
-- [`metadataProvider`](charts/lightstreamer/values.yaml#L3729): a Metadata Adapter configuration
-- [`dataProviders`](charts/lightstreamer/values.yaml#L4393): one or more Data Adapter configurations
+- [`id`](charts/lightstreamer/values.yaml#L3921): a unique id for the Adapter Set
+- [`metadataProvider`](charts/lightstreamer/values.yaml#L3993): a Metadata Adapter configuration
+- [`dataProviders`](charts/lightstreamer/values.yaml#L4784): one or more Data Adapter configurations
 
-Moreover, set the [`enabled`](charts/lightstreamer/values.yaml#L3653) flag to `true` to include the Adapter Set in the deployment.
+Moreover, set the [`enabled`](charts/lightstreamer/values.yaml#L3916) flag to `true` to include the Adapter Set in the deployment.
 
 ```yaml
 adapters:
@@ -1654,7 +1715,7 @@ adapters:
 
 #### Other Adapter Set options
 
-Additional optional settings are available for each Adapter Set. See [`adapterSetPool`](charts/lightstreamer/values.yaml#L3705) to configure a dedicated thread pool, and [`enableMetadataInitializedFirst`](charts/lightstreamer/values.yaml#L3726) (defaults to `true`) to control the initialization order of Metadata and Data Adapters.
+Additional optional settings are available for each Adapter Set. See [`adapterSetPool`](charts/lightstreamer/values.yaml#L3969) to configure a dedicated thread pool, and [`enableMetadataInitializedFirst`](charts/lightstreamer/values.yaml#L3990) (defaults to `true`) to control the initialization order of Metadata and Data Adapters.
 
 #### In-Process Adapters
 
@@ -1662,7 +1723,7 @@ In-Process Adapters are Java classes that run directly within the Lightstreamer 
 
 ##### Provisioning
 
-Adapter Sets can be provisioned using different methods, configured through the [`provisioning`](charts/lightstreamer/values.yaml#L3665) section:
+Adapter Sets can be provisioned using different methods, configured through the [`provisioning`](charts/lightstreamer/values.yaml#L3927) section:
 
 1. Embed the Adapter Set's resources in the image
 
@@ -1684,9 +1745,9 @@ Adapter Sets can be provisioned using different methods, configured through the 
      image:
        repository: my-registry.example.com/my-lightstreamer-adapters
      ```
-
-   - Configure the [`provisioning.fromPathInImage`](charts/lightstreamer/values.yaml#L3671) setting of the Adapter Set definition with the full path of the deployment folder:
-
+   
+   - Configure the [`provisioning.fromPathInImage`](charts/lightstreamer/values.yaml#L3933) setting of the Adapter Set definition with the full path of the deployment folder:
+     
      ```yaml
      adapters:
        myAdapterSet:
@@ -1699,7 +1760,7 @@ Adapter Sets can be provisioned using different methods, configured through the 
 
 2. Deploy the Adapter Set's resource to a persistent storage
 
-   - Configure a volume in the [`deployment.extraVolumes`](charts/lightstreamer/values.yaml#L235) section:
+   - Configure a volume in the [`deployment.extraVolumes`](charts/lightstreamer/values.yaml#L272) section:
 
      ```yaml
      deployment:
@@ -1712,8 +1773,8 @@ Adapter Sets can be provisioned using different methods, configured through the 
 
      and populate it with the Adapter Set's resources (excluding any `adapters.xml` file).
 
-   - Configure the [`provisioning.fromVolume`](charts/lightstreamer/values.yaml#L3677) setting of the Adapter Set definition with the reference to the volume and optionally the deployment full path in the volume:
-
+   - Configure the [`provisioning.fromVolume`](charts/lightstreamer/values.yaml#L3939) setting of the Adapter Set definition with the reference to the volume and optionally the deployment full path in the volume:
+     
      ```yaml
      adapters:
        myAdapterSet:
@@ -1730,18 +1791,18 @@ Adapter Sets can be provisioned using different methods, configured through the 
 
 You can configure In-Process Metadata Adapters and Data Adapters by populating the following sections in your Helm chart values:
 
-- [`metadataProvider.inProcessMetadataAdapter`](charts/lightstreamer/values.yaml#L3735)
-- [`dataProviders.<dataProviderName>.inProcessDataAdapter`](charts/lightstreamer/values.yaml#L4411)
+- [`metadataProvider.inProcessMetadataAdapter`](charts/lightstreamer/values.yaml#L3999)
+- [`dataProviders.<dataProviderName>.inProcessDataAdapter`](charts/lightstreamer/values.yaml#L4803)
 
 The following settings are available in one or both sections. Where a setting exists in both, links point to the Metadata Adapter entry first, followed by the Data Adapter equivalent:
 
-- `adapterClass` ([Metadata Adapter](charts/lightstreamer/values.yaml#L3738), [Data Adapter](charts/lightstreamer/values.yaml#L4414)): the fully qualified name of the Java class implementing the Adapter.
+- `adapterClass` ([Metadata Adapter](charts/lightstreamer/values.yaml#L4008), [Data Adapter](charts/lightstreamer/values.yaml#L4806)): the fully qualified name of the Java class implementing the Adapter.
 
-- `installDir` ([Metadata Adapter](charts/lightstreamer/values.yaml#L3747), [Data Adapter](charts/lightstreamer/values.yaml#L4423)): the directory where the Adapter's own `lib` and `classes` folders are located in the provisioning source. Optional, but mandatory if `classLoader` is set to `dedicated`. The full path is available at `/deployed_adapters/<adapter-set-folder>/<installDir>` in the container.
+- `installDir` ([Metadata Adapter](charts/lightstreamer/values.yaml#L4017), [Data Adapter](charts/lightstreamer/values.yaml#L4815)): the directory where the Adapter's own `lib` and `classes` folders are located in the provisioning source. Optional, but mandatory if `classLoader` is set to `dedicated`. The full path is available at `/deployed_adapters/<adapter-set-folder>/<installDir>` in the container.
 
-- `classLoader` ([Metadata Adapter](charts/lightstreamer/values.yaml#L3784), [Data Adapter](charts/lightstreamer/values.yaml#L4434)): the ClassLoader strategy for loading the Adapter's classes. See [ClassLoader types](#classloader-types) for details.
+- `classLoader` ([Metadata Adapter](charts/lightstreamer/values.yaml#L4054), [Data Adapter](charts/lightstreamer/values.yaml#L4826)): the ClassLoader strategy for loading the Adapter's classes. See [ClassLoader types](#classloader-types) for details.
 
-- `configMapRef` ([Metadata Adapter](charts/lightstreamer/values.yaml#L3754), [Data Adapter](charts/lightstreamer/values.yaml#L4430)): an optional reference to a Kubernetes ConfigMap whose files are copied into the adapter's deployment directory at startup. This is useful for injecting adapter-specific configuration files without rebuilding the container image.
+- `configMapRef` ([Metadata Adapter](charts/lightstreamer/values.yaml#L4024), [Data Adapter](charts/lightstreamer/values.yaml#L4822)): an optional reference to a Kubernetes ConfigMap whose files are copied into the adapter's deployment directory at startup. This is useful for injecting adapter-specific configuration files without rebuilding the container image.
 
   ```yaml
   adapters:
@@ -1752,7 +1813,7 @@ The following settings are available in one or both sections. Where a setting ex
           configMapRef: my-adapter-config   # Name of the ConfigMap
   ```
 
-- `initParams` ([Metadata Adapter](charts/lightstreamer/values.yaml#L3921), [Data Adapter](charts/lightstreamer/values.yaml#L4474)): an optional map of key/value pairs forwarded as-is to the adapter's `init()` method. Use this to pass adapter-specific configuration without hardcoding it into the adapter's code.
+- `initParams` ([Metadata Adapter](charts/lightstreamer/values.yaml#L4292), [Data Adapter](charts/lightstreamer/values.yaml#L4891)): an optional map of key/value pairs forwarded as-is to the adapter's `init()` method. Use this to pass adapter-specific configuration without hardcoding it into the adapter's code.
 
   ```yaml
   adapters:
@@ -1765,18 +1826,18 @@ The following settings are available in one or both sections. Where a setting ex
             dbPort: "5432"
   ```
 
-- [`enableTableNotificationsSequentialization`](charts/lightstreamer/values.yaml#L3909) (Metadata Adapter only): if `true`, all subscription lifecycle notifications for the same session are delivered sequentially with no overlap. Useful when the Metadata Adapter implementation is not designed for concurrent table notifications.
+- [`enableTableNotificationsSequentialization`](charts/lightstreamer/values.yaml#L4258) (Metadata Adapter only): if `true`, all subscription lifecycle notifications for the same session are delivered sequentially with no overlap. Useful when the Metadata Adapter implementation is not designed for concurrent table notifications.
 
 **Advanced: thread pool tuning**
 
 - **Metadata Adapter**:
-  - [`authenticationPool`](charts/lightstreamer/values.yaml#L3813): dedicated thread pool for `notifyUser` calls.
-  - [`messagesPool`](charts/lightstreamer/values.yaml#L3859): dedicated thread pool for `notifyUserMessage` calls.
-  - [`mpnPool`](charts/lightstreamer/values.yaml#L3892): dedicated thread pool for mobile push notification requests.
+  - [`authenticationPool`](charts/lightstreamer/values.yaml#L4141): dedicated thread pool for `notifyUser` calls.
+  - [`messagesPool`](charts/lightstreamer/values.yaml#L4200): dedicated thread pool for `notifyUserMessage` calls.
+  - [`mpnPool`](charts/lightstreamer/values.yaml#L4237): dedicated thread pool for mobile push notification requests.
 - **Data Adapter**:
-  - [`dataAdapterPool`](charts/lightstreamer/values.yaml#L4453): dedicated thread pool for subscription/unsubscription management.
+  - [`dataAdapterPool`](charts/lightstreamer/values.yaml#L4848): dedicated thread pool for subscription/unsubscription management.
 
-See the [`metadataProvider.inProcessMetadataAdapter`](charts/lightstreamer/values.yaml#L3735) and [`dataProviders.<dataProviderName>.inProcessDataAdapter`](charts/lightstreamer/values.yaml#L4411) sections of `values.yaml` for full details, including the thread pool sub-settings (`maxSize`, `maxFree`, `maxPendingRequests`, `maxQueue`).
+See the [`metadataProvider.inProcessMetadataAdapter`](charts/lightstreamer/values.yaml#L3999) and [`dataProviders.<dataProviderName>.inProcessDataAdapter`](charts/lightstreamer/values.yaml#L4803) sections of `values.yaml` for full details, including the thread pool sub-settings (`maxSize`, `maxFree`, `maxPendingRequests`, `maxQueue`).
 
 ##### ClassLoader types
 
@@ -1865,7 +1926,7 @@ This ClassLoader loads classes from the `lib` and `classes` subfolders found in 
    └── lib     # Globally shared jar files
    ```
 
-   To populate the `shared` folder, configure the [`sharedDir`](charts/lightstreamer/values.yaml#L3626) section. You can embed the resources in a custom container image:
+   To populate the `shared` folder, configure the [`sharedDir`](charts/lightstreamer/values.yaml#L3889) section. You can embed the resources in a custom container image:
 
    ```yaml
    sharedDir:
@@ -1966,7 +2027,7 @@ adapters:
 | ClassLoader Type | Description                                                                                     | Use Case                                                                 |
 |------------------|-------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------|
 | `common`         | Uses the Adapter Set ClassLoader, which includes all classes in the `lib` and `classes` folders | Suitable for simple setups where all adapters share the same resources   |
-| `dedicated`      | Assigns a dedicated ClassLoader to the Adapter, inheriting from the Adapter Set ClassLoader     | Useful when adapters require isolated resources or specific dependencies |
+| `dedicated`      | Assigns a dedicated ClassLoader to the Adapter, inheriting from the Adapter Set ClassLoader     | Useful if adapters require isolated resources or specific dependencies |
 | `log-enabled`    | Includes the `slf4j` library and shares the Broker's logging configuration                      | Suitable for adapters that need to integrate with the Broker's logging   |
 
 By carefully organizing your Adapter Set's directory structure and selecting the appropriate `classLoader` type, you can optimize resource sharing and ensure proper isolation between adapters.
@@ -1977,20 +2038,20 @@ Proxy Adapters are built-in adapter implementations that act as bridges between 
 
 You can configure a Proxy Metadata Adapter and Proxy Data Adapters by populating the following sections in your Helm chart values:
 
-- [`metadataProvider.proxyMetadataAdapter`](charts/lightstreamer/values.yaml#L3932)
-- [`dataProviders.<dataProviderName>.proxyDataAdapter`](charts/lightstreamer/values.yaml#L4485)
+- [`metadataProvider.proxyMetadataAdapter`](charts/lightstreamer/values.yaml#L4303)
+- [`dataProviders.<dataProviderName>.proxyDataAdapter`](charts/lightstreamer/values.yaml#L4902)
 
 The following settings are available in one or both sections. Where a setting exists in both, links point to the Proxy Metadata Adapter entry first, followed by the Proxy Data Adapter equivalent:
 
-- `requestReplyPort` ([Proxy Metadata Adapter](charts/lightstreamer/values.yaml#L4077), [Proxy Data Adapter](charts/lightstreamer/values.yaml#L4532)): the mandatory TCP port the Proxy Adapter listens on for the Remote Server to connect.
+- `requestReplyPort` ([Proxy Metadata Adapter](charts/lightstreamer/values.yaml#L4472), [Proxy Data Adapter](charts/lightstreamer/values.yaml#L4949)): the mandatory TCP port the Proxy Adapter listens on for the Remote Server to connect.
 
-- `remoteHost` ([Proxy Metadata Adapter](charts/lightstreamer/values.yaml#L4099), [Proxy Data Adapter](charts/lightstreamer/values.yaml#L4554)): if set, inverts the connection direction: the Proxy Adapter connects out to the Remote Server instead of waiting for an inbound connection. Useful when the Broker cannot accept incoming connections from outside.
+- `remoteHost` ([Proxy Metadata Adapter](charts/lightstreamer/values.yaml#L4494), [Proxy Data Adapter](charts/lightstreamer/values.yaml#L4971)): if set, inverts the connection direction: the Proxy Adapter connects out to the Remote Server instead of waiting for an inbound connection. Useful if the Broker cannot accept incoming connections from outside.
 
-- `interface` ([Proxy Metadata Adapter](charts/lightstreamer/values.yaml#L4104), [Proxy Data Adapter](charts/lightstreamer/values.yaml#L4559)): binds the Proxy Adapter to a specific local network interface. If not set, the Proxy Adapter binds to all available interfaces.
+- `interface` ([Proxy Metadata Adapter](charts/lightstreamer/values.yaml#L4499), [Proxy Data Adapter](charts/lightstreamer/values.yaml#L4976)): binds the Proxy Adapter to a specific local network interface. If not set, the Proxy Adapter binds to all available interfaces.
 
-- `sslConfig` ([Proxy Metadata Adapter](charts/lightstreamer/values.yaml#L4108), [Proxy Data Adapter](charts/lightstreamer/values.yaml#L4562)): optional TLS/SSL settings for the connection to the Remote Server. Supports the same keystore/truststore configuration as server sockets. See [`servers.defaultServer.sslConfig`](charts/lightstreamer/values.yaml#L902) for details.
+- `sslConfig` ([Proxy Metadata Adapter](charts/lightstreamer/values.yaml#L4503), [Proxy Data Adapter](charts/lightstreamer/values.yaml#L4979)): optional TLS/SSL settings for the connection to the Remote Server. Supports the same keystore/truststore configuration as server sockets. See [`servers.defaultServer.sslConfig`](charts/lightstreamer/values.yaml#L961) for details.
 
-- `authentication` ([Proxy Metadata Adapter](charts/lightstreamer/values.yaml#L4153), [Proxy Data Adapter](charts/lightstreamer/values.yaml#L4598)): if enabled, enforces credential-based authentication of Remote Server connections. Credentials are referenced from Kubernetes Secrets (each containing `user` and `password` keys).
+- `authentication` ([Proxy Metadata Adapter](charts/lightstreamer/values.yaml#L4548), [Proxy Data Adapter](charts/lightstreamer/values.yaml#L5015)): if enabled, enforces credential-based authentication of Remote Server connections. Credentials are referenced from Kubernetes Secrets (each containing `user` and `password` keys).
 
   ```yaml
   adapters:
@@ -2004,25 +2065,25 @@ The following settings are available in one or both sections. Where a setting ex
               - remote-adapter-secret
   ```
 
-- `enableRobustAdapter` ([Proxy Metadata Adapter](charts/lightstreamer/values.yaml#L3950), [Proxy Data Adapter](charts/lightstreamer/values.yaml#L4499)): enables the _Robust_ variant of the Proxy Adapter, which handles the temporary absence of the Remote Server gracefully, accepting subscriptions and waiting for reconnection rather than failing immediately.
+- `enableRobustAdapter` ([Proxy Metadata Adapter](charts/lightstreamer/values.yaml#L4321), [Proxy Data Adapter](charts/lightstreamer/values.yaml#L4916)): enables the _Robust_ variant of the Proxy Adapter, which handles the temporary absence of the Remote Server gracefully, accepting subscriptions and waiting for reconnection rather than failing immediately.
 
-- [`enableTableNotificationsSequentialization`](charts/lightstreamer/values.yaml#L4073) (Proxy Metadata Adapter only): if `true`, all subscription lifecycle notifications for the same session are delivered sequentially with no overlap. Useful when the Metadata Adapter implementation is not designed for concurrent table notifications.
+- [`enableTableNotificationsSequentialization`](charts/lightstreamer/values.yaml#L4468) (Proxy Metadata Adapter only): if `true`, all subscription lifecycle notifications for the same session are delivered sequentially with no overlap. Useful when the Metadata Adapter implementation is not designed for concurrent table notifications.
 
-- `connectionRecoveryTimeoutMillis` ([Proxy Metadata Adapter](charts/lightstreamer/values.yaml#L4182), [Proxy Data Adapter](charts/lightstreamer/values.yaml#L4627)): only effective if `enableRobustAdapter` is set. After a failed connection attempt, the Proxy Adapter waits at least this long before retrying. A negative value prevents further attempts.
+- `connectionRecoveryTimeoutMillis` ([Proxy Metadata Adapter](charts/lightstreamer/values.yaml#L4577), [Proxy Data Adapter](charts/lightstreamer/values.yaml#L5044)): only effective if `enableRobustAdapter` is set. After a failed connection attempt, the Proxy Adapter waits at least this long before retrying. A negative value prevents further attempts.
 
-- `firstConnectionTimeoutMillis` ([Proxy Metadata Adapter](charts/lightstreamer/values.yaml#L4193), [Proxy Data Adapter](charts/lightstreamer/values.yaml#L4641)): only effective if `enableRobustAdapter` is set. How long the Broker startup may be delayed waiting for the first Remote Server connection. A negative value means unlimited.
+- `firstConnectionTimeoutMillis` ([Proxy Metadata Adapter](charts/lightstreamer/values.yaml#L4588), [Proxy Data Adapter](charts/lightstreamer/values.yaml#L5057)): only effective if `enableRobustAdapter` is set. How long the Broker startup may be delayed waiting for the first Remote Server connection. A negative value means unlimited.
 
 **Advanced: thread pool tuning and connection settings**
 
-- **Proxy Metadata Adapter**: [`authenticationPool`](charts/lightstreamer/values.yaml#L3978), [`messagesPool`](charts/lightstreamer/values.yaml#L4023), and [`mpnPool`](charts/lightstreamer/values.yaml#L4056), with the same tuning options as for In-Process Metadata Adapters.
-- **Proxy Data Adapter**: [`dataAdapterPool`](charts/lightstreamer/values.yaml#L4520), a dedicated thread pool for subscription/unsubscription management (`maxSize`, `maxFree`).
-- `connectionRetryMillis` ([Proxy Metadata Adapter](charts/lightstreamer/values.yaml#L4171), [Proxy Data Adapter](charts/lightstreamer/values.yaml#L4616)), `keepaliveTimeoutMillis` ([Proxy Metadata Adapter](charts/lightstreamer/values.yaml#L4375), [Proxy Data Adapter](charts/lightstreamer/values.yaml#L4789)), `keepaliveHintMillis` ([Proxy Metadata Adapter](charts/lightstreamer/values.yaml#L4390), [Proxy Data Adapter](charts/lightstreamer/values.yaml#L4804)), `timeoutMillis` ([Proxy Metadata Adapter](charts/lightstreamer/values.yaml#L4322), [Proxy Data Adapter](charts/lightstreamer/values.yaml#L4763)): Connection reliability settings.
+- **Proxy Metadata Adapter**: [`authenticationPool`](charts/lightstreamer/values.yaml#L4373), [`messagesPool`](charts/lightstreamer/values.yaml#L4418), and [`mpnPool`](charts/lightstreamer/values.yaml#L4451), with the same tuning options as for In-Process Metadata Adapters.
+- **Proxy Data Adapter**: [`dataAdapterPool`](charts/lightstreamer/values.yaml#L4937), a dedicated thread pool for subscription/unsubscription management (`maxSize`, `maxFree`).
+- `connectionRetryMillis` ([Proxy Metadata Adapter](charts/lightstreamer/values.yaml#L4566), [Proxy Data Adapter](charts/lightstreamer/values.yaml#L5033)), `keepaliveTimeoutMillis` ([Proxy Metadata Adapter](charts/lightstreamer/values.yaml#L4766), [Proxy Data Adapter](charts/lightstreamer/values.yaml#L5202)), `keepaliveHintMillis` ([Proxy Metadata Adapter](charts/lightstreamer/values.yaml#L4781), [Proxy Data Adapter](charts/lightstreamer/values.yaml#L5217)), `timeoutMillis` ([Proxy Metadata Adapter](charts/lightstreamer/values.yaml#L4715), [Proxy Data Adapter](charts/lightstreamer/values.yaml#L5179)): connection reliability settings.
 
-- `remoteAddressWhitelist` ([Proxy Metadata Adapter](charts/lightstreamer/values.yaml#L4362), [Proxy Data Adapter](charts/lightstreamer/values.yaml#L4775)): comma-separated list of hosts allowed to connect as Remote Adapters. If not set, any host is accepted.
+- `remoteAddressWhitelist` ([Proxy Metadata Adapter](charts/lightstreamer/values.yaml#L4753), [Proxy Data Adapter](charts/lightstreamer/values.yaml#L5189)): comma-separated list of hosts allowed to connect as Remote Adapters. If not set, any host is accepted.
 
-- `remoteParamsConfig` ([Proxy Metadata Adapter](charts/lightstreamer/values.yaml#L4283), [Proxy Data Adapter](charts/lightstreamer/values.yaml#L4725)): custom initialization parameters to forward to the Remote Adapter on connection. Uses a `prefix` to select which parameters to send, plus an `initParams` map of key/value pairs.
+- `remoteParamsConfig` ([Proxy Metadata Adapter](charts/lightstreamer/values.yaml#L4676), [Proxy Data Adapter](charts/lightstreamer/values.yaml#L5141)): custom initialization parameters to forward to the Remote Adapter on connection. Uses a `prefix` to select which parameters to send, plus an `initParams` map of key/value pairs.
 
-See the [`metadataProvider.proxyMetadataAdapter`](charts/lightstreamer/values.yaml#L3932) and [`dataProviders.<dataProviderName>.proxyDataAdapter`](charts/lightstreamer/values.yaml#L4485) sections of `values.yaml` for full details.
+See the [`metadataProvider.proxyMetadataAdapter`](charts/lightstreamer/values.yaml#L4303) and [`dataProviders.<dataProviderName>.proxyDataAdapter`](charts/lightstreamer/values.yaml#L4902) sections of `values.yaml` for full details.
 
 #### Mixed configuration
 
@@ -2053,7 +2114,7 @@ adapters:
 
 #### WELCOME Adapter Set
 
-The official Lightstreamer Docker image comes with the predefined _WELCOME_ Adapter Set, configured in the [`adapters.welcomeAdapterSet`](charts/lightstreamer/values.yaml#L4810) section, to feed the demos on the welcome page. It is disabled by default and should remain disabled in production to avoid exposing demo pages. To activate it for evaluation purposes, set the `enabled` flag to `true`:
+The official Lightstreamer Docker image comes with the predefined _WELCOME_ Adapter Set, configured in the [`adapters.welcomeAdapterSet`](charts/lightstreamer/values.yaml#L5224) section, to feed the demos on the welcome page. It is disabled by default and should remain disabled in production to avoid exposing demo pages. To activate it for evaluation purposes, set the `enabled` flag to `true`:
 
 ```yaml
 adapters:
@@ -2065,7 +2126,7 @@ adapters:
 
 Lightstreamer Connectors are ready-made Adapter Sets that enable seamless integration between Lightstreamer Broker and external messaging systems or data sources, handling data ingestion, protocol translation, schema management, and connection reliability out of the box.
 
-Currently, the Kafka Connector is the only connector available in this Helm chart. Each connector is configured and enabled independently within the [`connectors`](charts/lightstreamer/values.yaml#L4883) section.
+Currently, the Kafka Connector is the only connector available in this Helm chart. Each connector is configured and enabled independently within the [`connectors`](charts/lightstreamer/values.yaml#L5298) section.
 
 #### Kafka Connector
 
@@ -2081,7 +2142,7 @@ The Lightstreamer Kafka Connector enables real-time streaming of data from Apach
 
 For complete documentation, see the [Lightstreamer Kafka Connector project on GitHub](https://github.com/Lightstreamer/Lightstreamer-kafka-connector). The [Kafka Connector example](examples/kafka-connector/) provides a complete, self-contained setup that mirrors the [official Quickstart](https://github.com/Lightstreamer/Lightstreamer-kafka-connector/tree/main/examples/quickstart) in Kubernetes.
 
-To configure the Kafka Connector, define its settings in the [`connectors.kafkaConnector`](charts/lightstreamer/values.yaml#L4886) section:
+To configure the Kafka Connector, define its settings in the [`connectors.kafkaConnector`](charts/lightstreamer/values.yaml#L5301) section:
 
 ```yaml
 connectors:
@@ -2102,7 +2163,7 @@ connectors:
 
 ##### Provisioning
 
-The Kafka Connector must be provisioned before it can be used. The Helm chart supports multiple provisioning methods through the [`provisioning`](charts/lightstreamer/values.yaml#L4895) section:
+The Kafka Connector must be provisioned before it can be used. The Helm chart supports multiple provisioning methods through the [`provisioning`](charts/lightstreamer/values.yaml#L5310) section:
 
 1. **From path in image** (Recommended)
 
@@ -2111,7 +2172,7 @@ The Kafka Connector must be provisioned before it can be used. The Helm chart su
    ```yaml
    image:
      repository: ghcr.io/lightstreamer/lightstreamer-kafka-connector
-     tag: "2.1.1"
+     tag: "2.1.2"
 
    connectors:
      kafkaConnector:
@@ -2131,7 +2192,7 @@ The Kafka Connector must be provisioned before it can be used. The Helm chart su
      kafkaConnector:
        ...
        provisioning:
-         fromGitHubRelease: 2.1.1
+         fromGitHubRelease: 2.1.2
    ```
 
 3. **From URL**
@@ -2157,21 +2218,21 @@ The Kafka Connector must be provisioned before it can be used. The Helm chart su
        provisioning:
          fromVolume:
            name: my-volume
-           filePath: kafka-connector/lightstreamer-kafka-connector-2.1.1.zip
+           filePath: kafka-connector/lightstreamer-kafka-connector-2.1.2.zip
    ```
 
 > [!NOTE]
 > Methods 2, 3, and 4 use an init container based on the `alpine/curl` image to download and extract the connector package. In air-gapped or restricted environments where public registries are not reachable, you must mirror this image to an internal registry or pre-pull it onto your nodes.
 
-The [`adapterSetId`](charts/lightstreamer/values.yaml#L4932) setting defines the unique Adapter Set ID for the Kafka Connector. Clients use this value when establishing a connection to the Lightstreamer Server through a `LightstreamerClient` object.
+The [`adapterSetId`](charts/lightstreamer/values.yaml#L5347) setting defines the unique Adapter Set ID for the Kafka Connector. Clients use this value when establishing a connection to the Lightstreamer Server through a `LightstreamerClient` object.
 
-The [`adapterClassName`](charts/lightstreamer/values.yaml#L4940) setting specifies the Java class of the Kafka Connector Metadata Adapter. The default value (`com.lightstreamer.kafka.adapters.pub.KafkaConnectorMetadataAdapter`) is suitable for most deployments. To customize authentication, authorization, or item validation logic, provide a subclass of the factory class. See [Customizing the Kafka Connector Metadata Adapter class](https://github.com/Lightstreamer/Lightstreamer-kafka-connector/tree/main?tab=readme-ov-file#customizing-the-kafka-connector-metadata-adapter-class) for details.
+The [`adapterClassName`](charts/lightstreamer/values.yaml#L5355) setting specifies the Java class of the Kafka Connector Metadata Adapter. The default value (`com.lightstreamer.kafka.adapters.pub.KafkaConnectorMetadataAdapter`) is suitable for most deployments. To customize authentication, authorization, or item validation logic, provide a subclass of the factory class. See [Customizing the Kafka Connector Metadata Adapter class](https://github.com/Lightstreamer/Lightstreamer-kafka-connector/tree/main?tab=readme-ov-file#customizing-the-kafka-connector-metadata-adapter-class) for details.
 
 ##### Logging
 
-Configure Kafka Connector logging through the [`logging`](charts/lightstreamer/values.yaml#L4943) section. The configuration follows a two-part model: **appenders** define _where_ and _how_ log output is written, while **loggers** control _what_ gets logged and at which level.
+Configure Kafka Connector logging through the [`logging`](charts/lightstreamer/values.yaml#L5358) section. The configuration follows a two-part model: **appenders** define _where_ and _how_ log output is written, while **loggers** control _what_ gets logged and at which level.
 
-**Appenders** are defined in the [`appenders`](charts/lightstreamer/values.yaml#L4948) map. Each appender has a `type`: either `Console` (writes to standard output) or `DailyRollingFile` (writes to a daily-rotated file). Both types require a `pattern` string using [reload4j `PatternLayout`](https://reload4j.qos.ch/apidocs/org/apache/log4j/PatternLayout.html) syntax. File appenders additionally require `fileName`, `fileNamePattern`, and optionally `volumeRef` (referencing a volume defined in `deployment.extraVolumes`) to persist logs outside the container:
+**Appenders** are defined in the [`appenders`](charts/lightstreamer/values.yaml#L5363) map. Each appender has a `type`: either `Console` (writes to standard output) or `DailyRollingFile` (writes to a daily-rotated file). Both types require a `pattern` string using [reload4j `PatternLayout`](https://reload4j.qos.ch/apidocs/org/apache/log4j/PatternLayout.html) syntax. File appenders additionally require `fileName`, `fileNamePattern`, and optionally `volumeRef` (referencing a volume defined in `deployment.extraVolumes`) to persist logs outside the container:
 
 ```yaml
 connectors:
@@ -2191,7 +2252,7 @@ connectors:
           volumeRef: my-logs-volume
 ```
 
-**Loggers** are defined in the [`loggers`](charts/lightstreamer/values.yaml#L4986) map. Each entry is keyed by a fully qualified class name or package and specifies a `level` and one or more `appenders` references:
+**Loggers** are defined in the [`loggers`](charts/lightstreamer/values.yaml#L5401) map. Each entry is keyed by a fully qualified class name or package and specifies a `level` and one or more `appenders` references:
 
 ```yaml
 connectors:
@@ -2213,7 +2274,7 @@ connectors:
 
 ##### Connections
 
-The Kafka Connector supports multiple independent connections to different Kafka brokers or clusters. Each connection is defined in the [`connections`](charts/lightstreamer/values.yaml#L5020) map and must set `enabled: true` to be active (disabled connections automatically deny all subscription requests):
+The Kafka Connector supports multiple independent connections to different Kafka brokers or clusters. Each connection is defined in the [`connections`](charts/lightstreamer/values.yaml#L5435) map and must set `enabled: true` to be active (disabled connections automatically deny all subscription requests):
 
 ```yaml
 connectors:
@@ -2249,11 +2310,11 @@ connectors:
           schemaRegistryRef: myRegistry
 ```
 
-**Connection name**: Each connection must have a unique [`name`](charts/lightstreamer/values.yaml#L5142). Clients use this value when subscribing to request real-time data from a specific Kafka connection.
+**Connection name**: Each connection must have a unique [`name`](charts/lightstreamer/values.yaml#L5455). Clients use this value when subscribing to request real-time data from a specific Kafka connection.
 
-**Bootstrap servers**: Specify one or more Kafka broker addresses using [`bootstrapServers`](charts/lightstreamer/values.yaml#L5046). For Kafka deployed in Kubernetes, use the Service DNS name, for example `kafka-0.kafka-headless.kafka:9092`.
+**Bootstrap servers**: Specify one or more Kafka broker addresses using [`bootstrapServers`](charts/lightstreamer/values.yaml#L5460). For Kafka deployed in Kubernetes, use the Service DNS name, for example `kafka-0.kafka-headless.kafka:9092`.
 
-**Consumer mode**: [`consumerMode`](charts/lightstreamer/values.yaml#L5058) selects how the internal Kafka consumer gets its partitions: `GROUP` (default) joins the consumer group set by [`groupId`](charts/lightstreamer/values.yaml#L5069), while `MANUAL` assigns the partitions explicitly, optionally restricted through [`routing.topicMappings.<name>.fromPartitions`](charts/lightstreamer/values.yaml#L5400). See [`consumer.mode`](https://github.com/Lightstreamer/Lightstreamer-kafka-connector#consumermode) in the Kafka Connector documentation for details.
+**Consumer mode**: [`consumerMode`](charts/lightstreamer/values.yaml#L5472) selects how the internal Kafka consumer gets its partitions: `GROUP` (default) joins the consumer group set by [`groupId`](charts/lightstreamer/values.yaml#L5483), while `MANUAL` assigns the partitions explicitly, optionally restricted through [`routing.topicMappings.<name>.fromPartitions`](charts/lightstreamer/values.yaml#L5811). See [`consumer.mode`](https://github.com/Lightstreamer/Lightstreamer-kafka-connector#consumermode) in the Kafka Connector documentation for details.
 
 In a multi-replica deployment, every Lightstreamer Broker instance must receive the full stream of messages from the subscribed topics. Otherwise, clients connected to different replicas would see only partial data, depending on which broker they happen to reach. With `MANUAL`, all replicas read the same partitions, so no extra configuration is needed. With `GROUP`, each replica must use a **unique** `groupId`; otherwise, Kafka distributes the partitions among the replicas.
 
@@ -2276,7 +2337,7 @@ connectors:
         groupId: "ls-kafka-$env.POD_NAME"
 ```
 
-**Encryption**: Enable TLS/SSL encryption for the connection through [`sslConfig`](charts/lightstreamer/values.yaml#L5072). The `truststoreRef` validates broker certificates, and `keystoreRef` supplies a client certificate if mutual TLS is required. Both reference entries defined in the [Keystores](#keystores) section:
+**Encryption**: Enable TLS/SSL encryption for the connection through [`sslConfig`](charts/lightstreamer/values.yaml#L5486). The `truststoreRef` validates broker certificates, and `keystoreRef` supplies a client certificate if mutual TLS is required. Both reference entries defined in the [Keystores](#keystores) section:
 
 ```yaml
 connectors:
@@ -2294,11 +2355,11 @@ connectors:
           truststoreRef: myKafkaTruststore
 ```
 
-**Authentication**: Configure SASL authentication for the connection through [`authentication`](charts/lightstreamer/values.yaml#L5110). The supported mechanisms are:
+**Authentication**: Configure SASL authentication for the connection through [`authentication`](charts/lightstreamer/values.yaml#L5523). The supported mechanisms are:
 
-- `PLAIN`, `SCRAM-SHA-256`, `SCRAM-SHA-512`: username/password authentication. Supply credentials via a Kubernetes Secret referenced by [`credentialsSecretRef`](charts/lightstreamer/values.yaml#L5130) (must contain `user` and `password` keys).
-- `GSSAPI`: Kerberos authentication. Requires [`gssapi`](charts/lightstreamer/values.yaml#L5134) settings (service name, principal, optional keytab).
-- `AWS_MSK_IAM`: IAM-based authentication for Amazon MSK. Optionally configure a credential profile, role ARN, and STS region through the [`iam`](charts/lightstreamer/values.yaml#L5160) block.
+- `PLAIN`, `SCRAM-SHA-256`, `SCRAM-SHA-512`: username/password authentication. Supply credentials via a Kubernetes Secret referenced by [`credentialsSecretRef`](charts/lightstreamer/values.yaml#L5541) (must contain `user` and `password` keys).
+- `GSSAPI`: Kerberos authentication. Requires [`gssapi`](charts/lightstreamer/values.yaml#L5545) settings (service name, principal, optional keytab).
+- `AWS_MSK_IAM`: IAM-based authentication for Amazon MSK. Optionally configure a credential profile, role ARN, and STS region through the [`iam`](charts/lightstreamer/values.yaml#L5571) block.
 
 ```yaml
 connectors:
@@ -2315,16 +2376,16 @@ connectors:
           credentialsSecretRef: kafka-credentials
 ```
 
-**Record processing**: The [`record`](charts/lightstreamer/values.yaml#L5184) block controls how Kafka messages are consumed and deserialized.
+**Record processing**: The [`record`](charts/lightstreamer/values.yaml#L5595) block controls how Kafka messages are consumed and deserialized.
 
-[`consumeFrom`](charts/lightstreamer/values.yaml#L5197) (default: `LATEST`) sets the initial offset. Use `EARLIEST` to replay all existing messages on first connection.
+[`consumeFrom`](charts/lightstreamer/values.yaml#L5607) (default: `LATEST`) sets the initial offset. Use `EARLIEST` to replay all existing messages on first connection.
 
 > [!WARNING]
-> In `GROUP` mode, `consumeFrom` maps to Kafka's `auto.offset.reset` and only takes effect when no committed offsets exist for the consumer group. If `groupId` includes a value that changes across Pod replacements or restarts, each new value produces a new group ID with no committed offsets. In `MANUAL` mode, offsets are never committed, so `consumeFrom` applies on every startup. In both cases, `EARLIEST` triggers a full replay of all topic partitions. Keep the default `LATEST` unless the replay is intended. If [`snapshot.mode`](charts/lightstreamer/values.yaml#L5494) is set to a value other than `NONE`, the connector manages the partition positions itself and ignores `consumeFrom`.
+> In `GROUP` mode, `consumeFrom` maps to Kafka's `auto.offset.reset` and only takes effect when no committed offsets exist for the consumer group. If `groupId` includes a value that changes across Pod replacements or restarts, each new value produces a new group ID with no committed offsets. Combined with `EARLIEST`, this triggers a full replay of all topic partitions. Keep the default `LATEST` in multi-replica deployments where the group ID is not stable.
 
-[`consumeWithThreadNumber`](charts/lightstreamer/values.yaml#L5229) (default: `1`) controls parallelism for processing deserialized records. If you use more than one thread, [`consumeWithOrderStrategy`](charts/lightstreamer/values.yaml#L5240) determines ordering guarantees: `ORDER_BY_PARTITION` (default), `ORDER_BY_KEY`, or `UNORDERED`.
+[`consumeWithThreadNumber`](charts/lightstreamer/values.yaml#L5639) (default: `1`) controls parallelism for processing deserialized records. If you use more than one thread, [`consumeWithOrderStrategy`](charts/lightstreamer/values.yaml#L5650) determines ordering guarantees: `ORDER_BY_PARTITION` (default), `ORDER_BY_KEY`, or `UNORDERED`.
 
-[`keyEvaluator`](charts/lightstreamer/values.yaml#L5244) and [`valueEvaluator`](charts/lightstreamer/values.yaml#L5300) configure how message keys and values are deserialized. Supported types:
+[`keyEvaluator`](charts/lightstreamer/values.yaml#L5654) and [`valueEvaluator`](charts/lightstreamer/values.yaml#L5711) configure how message keys and values are deserialized. Supported types:
 
 - `STRING`: plain text
 - `JSON`: JSON objects (optionally supports schema validation)
@@ -2335,7 +2396,7 @@ connectors:
 
 ##### Routing
 
-Routing configuration maps Kafka topics to Lightstreamer items. Define routing rules in the [`routing`](charts/lightstreamer/values.yaml#L5358) section:
+Routing configuration maps Kafka topics to Lightstreamer items. Define routing rules in the [`routing`](charts/lightstreamer/values.yaml#L5769) section:
 
 ```yaml
 connectors:
@@ -2381,7 +2442,7 @@ connectors:
 
 ##### Field mapping
 
-Field mapping defines how Kafka message content is transformed into Lightstreamer fields. Configure mappings in the [`fields`](charts/lightstreamer/values.yaml#L5413) section:
+Field mapping defines how Kafka message content is transformed into Lightstreamer fields. Configure mappings in the [`fields`](charts/lightstreamer/values.yaml#L5824) section:
 
 ```yaml
 connectors:
@@ -2419,11 +2480,11 @@ Extraction expressions support:
 - `#{KEY}`: use the message key.
 - `#{TOPIC}`, `#{PARTITION}`, `#{OFFSET}`, `#{TIMESTAMP}`: Kafka metadata.
 
-Set [`enableSkipFailedMapping`](charts/lightstreamer/values.yaml#L5464) to `true` to continue processing even if some field extractions fail.
+Set [`enableSkipFailedMapping`](charts/lightstreamer/values.yaml#L5875) to `true` to continue processing even if some field extractions fail.
 
 ##### Connection-specific logging
 
-Each connection can override the global logging configuration using the [`logger`](charts/lightstreamer/values.yaml#L5511) setting:
+Each connection can override the global logging configuration using the [`logger`](charts/lightstreamer/values.yaml#L5921) setting:
 
 ```yaml
 connectors:
@@ -2445,7 +2506,7 @@ Connection-specific loggers inherit from the global configuration.
 
 Schema validation is mandatory for `AVRO` and `PROTOBUF` evaluator types, and can optionally be enabled for `JSON`. Schemas can be provided in two ways: **local schema files** stored in ConfigMaps, or a **Schema Registry** service.
 
-**Local schema files**: Define named schema references in the [`localSchemaFiles`](charts/lightstreamer/values.yaml#L5523) map. Each entry points to a ConfigMap name and key containing the schema file (`.avsc` for Avro, `.json` for JSON Schema, `.proto` or binary descriptor for Protobuf):
+**Local schema files**: Define named schema references in the [`localSchemaFiles`](charts/lightstreamer/values.yaml#L5933) map. Each entry points to a ConfigMap name and key containing the schema file (`.avsc` for Avro, `.json` for JSON Schema, `.proto` or binary descriptor for Protobuf):
 
 ```yaml
 connectors:
@@ -2461,7 +2522,7 @@ connectors:
         key: record_value.avsc
 ```
 
-Then reference the schema in the evaluator via `localSchemaFilePathRef`:
+Then reference the schema in the evaluator via `localSchemaFilePathRef` ([keyEvaluator](charts/lightstreamer/values.yaml#L5654), [valueEvaluator](charts/lightstreamer/values.yaml#L5711)):
 
 ```yaml
 connectors:
@@ -2495,7 +2556,7 @@ connectors:
      --namespace <namespace>
    ```
 
-3. Reference the ConfigMap in `localSchemaFiles` and configure the evaluator with both `localSchemaFilePathRef` and [`protobufMessageType`](charts/lightstreamer/values.yaml#L5326):
+3. Reference the ConfigMap in `localSchemaFiles` and configure the evaluator with both `localSchemaFilePathRef` and [`protobufMessageType`](charts/lightstreamer/values.yaml#L5737):
 
    ```yaml
    connectors:
@@ -2516,10 +2577,10 @@ connectors:
                protobufMessageType: com.example.MyMessage
    ```
 
-**Schema Registry**: Define named registry configurations in the [`schemaRegistries`](charts/lightstreamer/values.yaml#L5541) map. Two providers are supported:
+**Schema Registry**: Define named registry configurations in the [`schemaRegistries`](charts/lightstreamer/values.yaml#L5951) map. Two providers are supported:
 
-- `CONFLUENT`: requires a [`url`](charts/lightstreamer/values.yaml#L5557). Optional basic HTTP authentication and TLS settings are available under the [`confluent`](charts/lightstreamer/values.yaml#L5561) block (TLS configuration becomes mandatory if the URL uses the `https` protocol).
-- `AZURE`: supports JSON and AVRO only (not Protobuf). Requires a [`url`](charts/lightstreamer/values.yaml#L5557) pointing to the Azure Event Hubs namespace (e.g., `https://my-namespace.servicebus.windows.net`) and a credentials Secret (containing `client_id`, `tenant_id`, and `client_secret` keys) referenced by [`azure.credentialsSecretRef`](charts/lightstreamer/values.yaml#L5619).
+- `CONFLUENT`: requires a [`url`](charts/lightstreamer/values.yaml#L5967). Optional basic HTTP authentication and TLS settings are available under the [`confluent`](charts/lightstreamer/values.yaml#L5971) block (TLS configuration becomes mandatory if the URL uses the `https` protocol).
+- `AZURE`: supports JSON and AVRO only (not Protobuf). Requires a [`url`](charts/lightstreamer/values.yaml#L5967) pointing to the Azure Event Hubs namespace (e.g., `https://my-namespace.servicebus.windows.net`) and a credentials Secret (containing `client_id`, `tenant_id`, and `client_secret` keys) referenced by [`azure.credentialsSecretRef`](charts/lightstreamer/values.yaml#L6027).
 
 ```yaml
 connectors:
@@ -2531,7 +2592,7 @@ connectors:
         url: "https://schema-registry:8081"
 ```
 
-Then enable the Schema Registry on the evaluator and reference the registry at the connection level via [`schemaRegistryRef`](charts/lightstreamer/values.yaml#L5355):
+Then enable the Schema Registry on the evaluator and reference the registry at the connection level via [`schemaRegistryRef`](charts/lightstreamer/values.yaml#L5766):
 
 ```yaml
 connectors:
@@ -2554,4 +2615,4 @@ connectors:
 > [!NOTE]
 > If both `localSchemaFilePathRef` and `enableSchemaRegistry` are set on an evaluator, the local schema file takes precedence.
 
-See the [`connectors.kafkaConnector`](charts/lightstreamer/values.yaml#L4886) section of `values.yaml` for full details.
+See the [`connectors.kafkaConnector`](charts/lightstreamer/values.yaml#L5301) section of `values.yaml` for full details.

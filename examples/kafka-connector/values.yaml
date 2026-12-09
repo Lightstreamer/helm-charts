@@ -1,11 +1,11 @@
 image:
   # -- Remote registry from which to pull the Lightstreamer Kafka Connector Docker image
   repository: ghcr.io/lightstreamer/lightstreamer-kafka-connector
-  tag: "2.1.1"
+  tag: "2.1.2"
 
 deployment:
   # Download the QuickStart web client from GitHub into a shared volume,
-  # which is then served by the internal web server at /QuickStart.
+  # which is then served by the Internal Web Server at /QuickStart.
   extraInitContainers:
     - name: web-client
       image: alpine/git:latest
