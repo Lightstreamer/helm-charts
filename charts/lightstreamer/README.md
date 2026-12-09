@@ -479,6 +479,7 @@ Optional. Additional Service annotations.
 ### [service.clusterIP](https://github.com/Lightstreamer/helm-charts/blob/main/charts/lightstreamer/values.yaml#L333)
      
 Optional. The IP address of the Service.
+Optional. The IP address of the Service.
 
 **Type:** string
 
@@ -507,12 +508,14 @@ The load balancer implementation when the `type` is set to `LoadBalancer`. See h
 ### [service.name](https://github.com/Lightstreamer/helm-charts/blob/main/charts/lightstreamer/values.yaml#L316)
      
 Optional. The name of the Service.
+Optional. The name of the Service.
 
 **Type:** string
 
 **Default:** `generated using the fullname template`
 ### [service.ports](https://github.com/Lightstreamer/helm-charts/blob/main/charts/lightstreamer/values.yaml#L336)
      
+At least one must be provided. List of ports exposed by the Service.
 At least one must be provided. List of ports exposed by the Service.
 
 **Type:** list
@@ -524,6 +527,7 @@ At least one must be provided. List of ports exposed by the Service.
 ```
 ### [service.ports[0].name](https://github.com/Lightstreamer/helm-charts/blob/main/charts/lightstreamer/values.yaml#L352)
      
+Optional but mandatory if more than one port is defined. The name of the Service port.
 Optional but mandatory if more than one port is defined. The name of the Service port.
 
 **Type:** string
@@ -552,6 +556,7 @@ Mandatory. The reference to a server socket configuration (defined in `servers.{
 **Default:** `"defaultServer"`
 ### [service.type](https://github.com/Lightstreamer/helm-charts/blob/main/charts/lightstreamer/values.yaml#L329)
      
+Optional. The Service type. See https://kubernetes.io/docs/concepts/services-networking/service/#publishing-services-service-types.
 Optional. The Service type. See https://kubernetes.io/docs/concepts/services-networking/service/#publishing-services-service-types.
 
 **Type:** string
@@ -625,6 +630,7 @@ Optional. The name of the Ingress class.
 ### [ingress.defaultBackend](https://github.com/Lightstreamer/helm-charts/blob/main/charts/lightstreamer/values.yaml#L408)
      
 Optional. Name of the Service port to use as the default backend, for requests that do not match any rule. Must match one of the names defined in `service.ports`. Can coexist with `rules`. Required when `rules` is not set and multiple Service ports are defined. Must not be set when the single Service port has no name (auto-defaulted in that case). See https://kubernetes.io/docs/concepts/services-networking/ingress/#default-backend.
+Optional. Name of the Service port to use as the default backend, for requests that do not match any rule. Must match one of the names defined in `service.ports`. Can coexist with `rules`. Required when `rules` is not set and multiple Service ports are defined. Must not be set when the single Service port has no name (auto-defaulted in that case). See https://kubernetes.io/docs/concepts/services-networking/ingress/#default-backend.
 
 **Type:** string
 
@@ -645,6 +651,7 @@ Additional Ingress labels.
 **Default:** `{}`
 ### [ingress.rules](https://github.com/Lightstreamer/helm-charts/blob/main/charts/lightstreamer/values.yaml#L389)
      
+Optional. List of Ingress rules. If not set and a single Service port is defined, a default backend is automatically configured to route all traffic to that port, unless `defaultBackend` is explicitly specified, in which case that value is used. If not set and multiple Service ports are defined, `defaultBackend` must be explicitly specified. See https://kubernetes.io/docs/concepts/services-networking/ingress/#ingress-rules.
 Optional. List of Ingress rules. If not set and a single Service port is defined, a default backend is automatically configured to route all traffic to that port, unless `defaultBackend` is explicitly specified, in which case that value is used. If not set and multiple Service ports are defined, `defaultBackend` must be explicitly specified. See https://kubernetes.io/docs/concepts/services-networking/ingress/#ingress-rules.
 
 **Type:** list
@@ -780,6 +787,7 @@ Optional but only effective if `licenseValidation` is set to `FILE`. Allows to a
 **Default:** `true`
 ### [license.enterprise.filePathSecretRef](https://github.com/Lightstreamer/helm-charts/blob/main/charts/lightstreamer/values.yaml#L521)
      
+Mandatory if `licenseValidation` is set to `FILE`. The Secret name and key where the license file is stored.
 Mandatory if `licenseValidation` is set to `FILE`. The Secret name and key where the license file is stored.
 
 **Type:** object
@@ -1024,6 +1032,7 @@ Optional. List of HTTP Proxy Server configurations. The proxies are all checked 
 ### [license.proxy.httpProxies[0].credentialsSecretRef](https://github.com/Lightstreamer/helm-charts/blob/main/charts/lightstreamer/values.yaml#L684)
      
 Mandatory if proxy authentication is required. The name of the Secret containing the credentials. The Secret must contain the keys `user` and `password`.
+Mandatory if proxy authentication is required. The name of the Secret containing the credentials. The Secret must contain the keys `user` and `password`.
 
 **Type:** string
 
@@ -1066,6 +1075,7 @@ Optional. Configure one or multiple proxy auto-configuration (PAC), files for si
 ### [license.proxy.pacFiles.filePaths](https://github.com/Lightstreamer/helm-charts/blob/main/charts/lightstreamer/values.yaml#L724)
      
 Optional. List of ConfigMap names and keys where the PAC files are stored.
+Optional. List of ConfigMap names and keys where the PAC files are stored.
 
 **Type:** list
 
@@ -1086,6 +1096,7 @@ Optional. List of SOCKS Proxy Server configurations. The proxies are all checked
 **Default:** `[]`
 ### [license.proxy.socksProxies[0].credentialsSecretRef](https://github.com/Lightstreamer/helm-charts/blob/main/charts/lightstreamer/values.yaml#L711)
      
+Mandatory if proxy authentication is required. The name of the Secret containing the credentials. The Secret must contain the keys `user` and `password`.
 Mandatory if proxy authentication is required. The name of the Secret containing the credentials. The Secret must contain the keys `user` and `password`.
 
 **Type:** string
@@ -1128,6 +1139,7 @@ Mandatory. Map of HTTP/S server socket configurations. Every entry in the map de
 ```
 ### [servers.defaultServer](https://github.com/Lightstreamer/helm-charts/blob/main/charts/lightstreamer/values.yaml#L756)
      
+The default HTTP server socket configuration. Its default values also apply to any other server socket defined in  `servers` for the settings it doesn't specify, except for `name` and `port`.
 The default HTTP server socket configuration. Its default values also apply to any other server socket defined in  `servers` for the settings it doesn't specify, except for `name` and `port`.
 
 **Type:** object
@@ -1221,6 +1233,7 @@ Optional. Can be used on a multihomed host to specify the IP address to bind the
 ### [servers.defaultServer.name](https://github.com/Lightstreamer/helm-charts/blob/main/charts/lightstreamer/values.yaml#L766)
      
 Mandatory. The name of the HTTP/S server. Note that it is notified to the client upon connection and it is made available to application code by the Unified Client SDKs through the `serverSocketName` property in the `ConnectionDetails` class. It must be an ASCII string with no control characters and it must be unique among all server configurations.
+Mandatory. The name of the HTTP/S server. Note that it is notified to the client upon connection and it is made available to application code by the Unified Client SDKs through the `serverSocketName` property in the `ConnectionDetails` class. It must be an ASCII string with no control characters and it must be unique among all server configurations.
 
 **Type:** string
 
@@ -1273,6 +1286,7 @@ Mandatory if `enableHttps` is `true`. TLS/SSL settings for this socket configura
 **Default:**
 
 ```
+{"allowCipherSuites":[],"allowProtocols":[],"enableClientAuth":false,"enableClientHintsForTlsSessionResumption":false,"enableMandatoryClientAuth":false,"enableStatelessTlsSessionResumption":null,"enableTlsRenegotiation":true,"enforceServerCipherSuitePreference":{"enabled":true,"order":"JVM"},"keystoreRef":null,"removeCipherSuites":[],"removeProtocols":["SSL","TLSv1$","TLSv1.1"],"tlsProvider":null,"tlsSessionCacheSize":null,"tlsSessionTimeoutSeconds":null,"truststoreRef":null}
 {"allowCipherSuites":[],"allowProtocols":[],"enableClientAuth":false,"enableClientHintsForTlsSessionResumption":false,"enableMandatoryClientAuth":false,"enableStatelessTlsSessionResumption":null,"enableTlsRenegotiation":true,"enforceServerCipherSuitePreference":{"enabled":true,"order":"JVM"},"keystoreRef":null,"removeCipherSuites":[],"removeProtocols":["SSL","TLSv1$","TLSv1.1"],"tlsProvider":null,"tlsSessionCacheSize":null,"tlsSessionTimeoutSeconds":null,"truststoreRef":null}
 ```
 ### [servers.defaultServer.sslConfig.allowCipherSuites](https://github.com/Lightstreamer/helm-charts/blob/main/charts/lightstreamer/values.yaml#L1001)
@@ -1362,6 +1376,7 @@ Optional but forbidden if `allowCipherSuites` is used. Pattern to be matched aga
 ### [servers.defaultServer.sslConfig.removeProtocols](https://github.com/Lightstreamer/helm-charts/blob/main/charts/lightstreamer/values.yaml#L1079)
      
 Optional but forbidden if `allowProtocols` is used. Pattern to be matched against the names of the enabled TLS/SSL protocols in order to remove the matching ones from the enabled protocols set. Any pattern in java.util.regex.Pattern format can be specified. This allows for customization of the choice of the TLS/SSL protocols to be used for an incoming https connection (note that reducing the set of available protocols may cause some client requests to be refused). Note that the selection is operated on the default set of the protocols "enabled" by the Security Provider, not on the wider set of the "supported" protocols. The default set of the "enabled" protocols is logged at startup by the `logging.loggers.lightstreamerLogger.subLoggers.io.ssl` logger at `DEBUG` level. Set to `[]` to remove no protocols.
+Optional but forbidden if `allowProtocols` is used. Pattern to be matched against the names of the enabled TLS/SSL protocols in order to remove the matching ones from the enabled protocols set. Any pattern in java.util.regex.Pattern format can be specified. This allows for customization of the choice of the TLS/SSL protocols to be used for an incoming https connection (note that reducing the set of available protocols may cause some client requests to be refused). Note that the selection is operated on the default set of the protocols "enabled" by the Security Provider, not on the wider set of the "supported" protocols. The default set of the "enabled" protocols is logged at startup by the `logging.loggers.lightstreamerLogger.subLoggers.io.ssl` logger at `DEBUG` level. Set to `[]` to remove no protocols.
 
 **Type:** list
 
@@ -1411,6 +1426,7 @@ Map of Keystores definition. Every entry in the map defines a specific keystore 
 ### [keystores.myServerKeystore](https://github.com/Lightstreamer/helm-charts/blob/main/charts/lightstreamer/values.yaml#L1185)
      
 Example of Keystore definition used by HTTPS server socket configurations and other settings that require a keystore. The default values used here reference the JKS keystore file `myserver.keystore`, which is provided out of the box (and stored in the `myserver-keystore-secret` Secret, along with the password stored in the `myserver-keystore-keypass-secret` Secret), and obviously contains an invalid certificate. In order to use it for your experiments, remember to add a security exception to your browser. This example can be used as a template to define your own keystore configurations.
+Example of Keystore definition used by HTTPS server socket configurations and other settings that require a keystore. The default values used here reference the JKS keystore file `myserver.keystore`, which is provided out of the box (and stored in the `myserver-keystore-secret` Secret, along with the password stored in the `myserver-keystore-keypass-secret` Secret), and obviously contains an invalid certificate. In order to use it for your experiments, remember to add a security exception to your browser. This example can be used as a template to define your own keystore configurations.
 
 **Type:** object
 
@@ -1422,12 +1438,14 @@ Example of Keystore definition used by HTTPS server socket configurations and ot
 ### [keystores.myServerKeystore.keyPasswordSecretRef](https://github.com/Lightstreamer/helm-charts/blob/main/charts/lightstreamer/values.yaml#L1212)
      
 Optional but only effective if this keystore is referenced by  the Kafka Connector configuration. The Secret name and key where the password of the private key in the keystore is stored.
+Optional but only effective if this keystore is referenced by  the Kafka Connector configuration. The Secret name and key where the password of the private key in the keystore is stored.
 
 **Type:** object
 
 **Default:** `nil`
 ### [keystores.myServerKeystore.keystoreFileSecretRef](https://github.com/Lightstreamer/helm-charts/blob/main/charts/lightstreamer/values.yaml#L1199)
      
+Mandatory if type is set to `JKS` or `PKCS12`. The Secret name and key where the keystore file is stored.
 Mandatory if type is set to `JKS` or `PKCS12`. The Secret name and key where the keystore file is stored.
 
 **Type:** object
@@ -1439,6 +1457,7 @@ Mandatory if type is set to `JKS` or `PKCS12`. The Secret name and key where the
 ```
 ### [keystores.myServerKeystore.keystorePasswordSecretRef](https://github.com/Lightstreamer/helm-charts/blob/main/charts/lightstreamer/values.yaml#L1205)
      
+Mandatory if type is set to `JKS` or `PKCS12`. The Secret name and key where the keystore password is stored.
 Mandatory if type is set to `JKS` or `PKCS12`. The Secret name and key where the keystore password is stored.
 
 **Type:** object
@@ -1542,6 +1561,7 @@ Mandatory. Security configuration.
 
 ```
 {"allowedDomains":[],"crossDomainPolicy":{"acceptCredentials":true,"acceptExtraHeaders":"","allowAccessFrom":{"fromEveryWhere":{"enabled":false,"host":"*","port":"*","scheme":"*"}},"enabled":true,"optionsMaxAgeSeconds":3600},"enableCookiesForwarding":false,"enableProtectedJs":true,"serverIdentificationPolicy":"MINIMAL"}
+{"allowedDomains":[],"crossDomainPolicy":{"acceptCredentials":true,"acceptExtraHeaders":"","allowAccessFrom":{"fromEveryWhere":{"enabled":false,"host":"*","port":"*","scheme":"*"}},"enabled":true,"optionsMaxAgeSeconds":3600},"enableCookiesForwarding":false,"enableProtectedJs":true,"serverIdentificationPolicy":"MINIMAL"}
 ```
 ### [security.allowedDomains](https://github.com/Lightstreamer/helm-charts/blob/main/charts/lightstreamer/values.yaml#L1441)
      
@@ -1559,6 +1579,7 @@ Mandatory. Configuration of the origins to be allowed by the browsers to consume
 **Default:**
 
 ```
+{"acceptCredentials":true,"acceptExtraHeaders":"","allowAccessFrom":{"fromEveryWhere":{"enabled":false,"host":"*","port":"*","scheme":"*"}},"enabled":true,"optionsMaxAgeSeconds":3600}
 {"acceptCredentials":true,"acceptExtraHeaders":"","allowAccessFrom":{"fromEveryWhere":{"enabled":false,"host":"*","port":"*","scheme":"*"}},"enabled":true,"optionsMaxAgeSeconds":3600}
 ```
 ### [security.crossDomainPolicy.acceptCredentials](https://github.com/Lightstreamer/helm-charts/blob/main/charts/lightstreamer/values.yaml#L1364)
@@ -1584,6 +1605,7 @@ Optional. Map of Origins allowed to consume responses to cross-origin requests. 
 **Default:**
 
 ```
+{"fromEveryWhere":{"enabled":false,"host":"*","port":"*","scheme":"*"}}
 {"fromEveryWhere":{"enabled":false,"host":"*","port":"*","scheme":"*"}}
 ```
 ### [security.crossDomainPolicy.allowAccessFrom.fromEveryWhere](https://github.com/Lightstreamer/helm-charts/blob/main/charts/lightstreamer/values.yaml#L1373)
@@ -1659,6 +1681,7 @@ Optional. Server identification policy to be used for all server responses. Upon
 
 **Type:** string
 
+**Default:** `"MINIMAL"`
 **Default:** `"MINIMAL"`
 
 ## Logging settings
@@ -2216,6 +2239,7 @@ Optional but ineffective if `enableAvailabilityOnAllServers` is set to `true`. L
 
 ```
 [{"enableJmxTreeVisibility":true,"serverRef":null}]
+[{"enableJmxTreeVisibility":true,"serverRef":null}]
 ```
 ### [management.dashboard.availableOnServers[0].enableJmxTreeVisibility](https://github.com/Lightstreamer/helm-charts/blob/main/charts/lightstreamer/values.yaml#L2469)
      
@@ -2226,6 +2250,7 @@ Optional but only effective if `dashboard.jmxTree.enabled` is set to `true`. All
 **Default:** `true`
 ### [management.dashboard.availableOnServers[0].serverRef](https://github.com/Lightstreamer/helm-charts/blob/main/charts/lightstreamer/values.yaml#L2464)
      
+Optional. The reference to the allowed server socket configuration.
 Optional. The reference to the allowed server socket configuration.
 
 **Type:** string
@@ -2251,6 +2276,7 @@ Optional but only effective if `secretRef` is specified and `dashboard.jmxTree.e
 **Default:** `true`
 ### [management.dashboard.credentials[0].secretRef](https://github.com/Lightstreamer/helm-charts/blob/main/charts/lightstreamer/values.yaml#L2436)
      
+Optional. The reference to the Secret containing the credentials of the user enabled to access the Monitoring Dashboard. The Secret must contain the keys `user` and `password`.
 Optional. The reference to the Secret containing the credentials of the user enabled to access the Monitoring Dashboard. The Secret must contain the keys `user` and `password`.
 
 **Type:** string
@@ -3027,6 +3053,7 @@ Mandatory if `serviceLevel` is set to `development` or `production`. The referen
 ### [mpn.appleNotifierConfig.apps.myApp.pushPackageFileRef](https://github.com/Lightstreamer/helm-charts/blob/main/charts/lightstreamer/values.yaml#L3293)
      
 Optional. The ConfigMap name and key where the push package zip file is stored. This file contains a descriptor of the web app (i.e. targeting Safari push notification), and is mandatory only for web apps (ignore in other cases). See the General Concepts document for more information on how to produce this file.
+Optional. The ConfigMap name and key where the push package zip file is stored. This file contains a descriptor of the web app (i.e. targeting Safari push notification), and is mandatory only for web apps (ignore in other cases). See the General Concepts document for more information on how to produce this file.
 
 **Type:** object
 
@@ -3077,12 +3104,14 @@ Keystore configuration for the app.
 ### [mpn.appleNotifierConfig.keystores.myAppKeystore.keystoreFileSecretRef](https://github.com/Lightstreamer/helm-charts/blob/main/charts/lightstreamer/values.yaml#L3331)
      
 Mandatory. The Secret name and key where the keystore file is stored.
+Mandatory. The Secret name and key where the keystore file is stored.
 
 **Type:** object
 
 **Default:** `nil`
 ### [mpn.appleNotifierConfig.keystores.myAppKeystore.keystorePasswordSecretRef](https://github.com/Lightstreamer/helm-charts/blob/main/charts/lightstreamer/values.yaml#L3337)
      
+Mandatory. The Secret name and key where the keystore password is stored.
 Mandatory. The Secret name and key where the keystore password is stored.
 
 **Type:** object
@@ -3286,6 +3315,7 @@ Mandatory. The Hibernate JDBC properties. The provided values are used to show a
 ### [mpn.hibernateConfig.connection.credentialsSecretRef](https://github.com/Lightstreamer/helm-charts/blob/main/charts/lightstreamer/values.yaml#L3034)
      
 Mandatory. The name of the Secret containing the credentials. The Secret must contain the keys `user` and `password`. The `hsql-factory-secret` Secret is provided out of the box and contains the default `SA` user with empty password.
+Mandatory. The name of the Secret containing the credentials. The Secret must contain the keys `user` and `password`. The `hsql-factory-secret` Secret is provided out of the box and contains the default `SA` user with empty password.
 
 **Type:** string
 
@@ -3426,6 +3456,7 @@ Mandatory. Internal Web Server configuration. Note that some of the included set
 
 ```
 {"compressionThreshold":8192,"enableSilverlightAccessPolicy":false,"enabled":false,"errorPageRef":null,"mimeTypesConfig":"./mime_types.properties","notFoundPage":null,"pagesVolume":{"name":null,"path":null},"persistencyMinutes":0,"silverlightAccessPolicyPath":null}
+{"compressionThreshold":8192,"enableSilverlightAccessPolicy":false,"enabled":false,"errorPageRef":null,"mimeTypesConfig":"./mime_types.properties","notFoundPage":null,"pagesVolume":{"name":null,"path":null},"persistencyMinutes":0,"silverlightAccessPolicyPath":null}
 ```
 ### [webServer.compressionThreshold](https://github.com/Lightstreamer/helm-charts/blob/main/charts/lightstreamer/values.yaml#L3492)
      
@@ -3545,12 +3576,14 @@ Optional. If set and positive, defines a maximum duration to be enforced on each
 ### [load](https://github.com/Lightstreamer/helm-charts/blob/main/charts/lightstreamer/values.yaml#L3592)
      
 Mandatory. Load configuration.
+Mandatory. Load configuration.
 
 **Type:** object
 
 **Default:**
 
 ```
+{"acceptPoolMaxQueue":-1,"acceptPoolMaxSize":null,"eventsPoolSize":null,"forceEarlyConversions":true,"handshakePoolMaxQueue":100,"handshakePoolSize":null,"httpsAuthPoolMaxFree":null,"httpsAuthPoolMaxQueue":100,"httpsAuthPoolMaxSize":null,"maxCommonNioBufferAllocation":200000000,"maxCommonPumpBufferAllocation":200000000,"maxMpnDevices":null,"maxSessions":null,"prestartedMaxQueue":-1,"pumpPoolMaxQueue":-1,"pumpPoolSize":null,"selectorMaxLoad":0,"selectorPoolSize":null,"serverPoolMaxFree":10,"serverPoolMaxQueue":100,"serverPoolMaxSize":1000,"snapshotPoolSize":null,"timerPoolSize":1}
 {"acceptPoolMaxQueue":-1,"acceptPoolMaxSize":null,"eventsPoolSize":null,"forceEarlyConversions":true,"handshakePoolMaxQueue":100,"handshakePoolSize":null,"httpsAuthPoolMaxFree":null,"httpsAuthPoolMaxQueue":100,"httpsAuthPoolMaxSize":null,"maxCommonNioBufferAllocation":200000000,"maxCommonPumpBufferAllocation":200000000,"maxMpnDevices":null,"maxSessions":null,"prestartedMaxQueue":-1,"pumpPoolMaxQueue":-1,"pumpPoolSize":null,"selectorMaxLoad":0,"selectorPoolSize":null,"serverPoolMaxFree":10,"serverPoolMaxQueue":100,"serverPoolMaxSize":1000,"snapshotPoolSize":null,"timerPoolSize":1}
 ```
 ### [load.acceptPoolMaxQueue](https://github.com/Lightstreamer/helm-charts/blob/main/charts/lightstreamer/values.yaml#L3769)
@@ -3681,6 +3714,7 @@ Optional. Number of distinct NIO selectors (each one with its own thread) that w
 **Default:** `the number of available total cores, as detected by the JVM`
 ### [load.serverPoolMaxFree](https://github.com/Lightstreamer/helm-charts/blob/main/charts/lightstreamer/values.yaml#L3724)
      
+Optional but mandatory if `load.serverPoolMaxSize` is set to `0`. Maximum number of idle threads allowed for the `SERVER` internal pool, which is devoted to the management of the client requests. Put in a different way, it is the minimum number of threads that can be present in the pool. To accomplish this setting, at pool initialization, suitable idle threads are created; then, each time a thread becomes idle, it is discarded only if enough threads are already in the pool. It must not be greater than `load.serverPoolMaxSize` (unless the latter is set to `0`, i.e. `unlimited`); however, it may be lower, in case `load.serverPoolMaxSize` is kept high in order to face request bursts; a zero value means no idle threads allowed in the pool, though this is not recommended for performance reasons.
 Optional but mandatory if `load.serverPoolMaxSize` is set to `0`. Maximum number of idle threads allowed for the `SERVER` internal pool, which is devoted to the management of the client requests. Put in a different way, it is the minimum number of threads that can be present in the pool. To accomplish this setting, at pool initialization, suitable idle threads are created; then, each time a thread becomes idle, it is discarded only if enough threads are already in the pool. It must not be greater than `load.serverPoolMaxSize` (unless the latter is set to `0`, i.e. `unlimited`); however, it may be lower, in case `load.serverPoolMaxSize` is kept high in order to face request bursts; a zero value means no idle threads allowed in the pool, though this is not recommended for performance reasons.
 
 **Type:** int
@@ -3858,6 +3892,7 @@ Optional. See `adapters.{}.metadataProvider.inProcessMetadataAdapter.classLoader
 **Default:** `"common"`
 ### [adapters.myAdapterSet.dataProviders.myDataProvider.inProcessDataAdapter.configMapRef](https://github.com/Lightstreamer/helm-charts/blob/main/charts/lightstreamer/values.yaml#L4822)
      
+Optional. The reference to a ConfigMap containing extra configuration files of the in-process Data Adapter. At startup, the files will be copied to the `/deployed_adapters/<adapter-set-folder>/<installDir>` directory in the directory in the container.
 Optional. The reference to a ConfigMap containing extra configuration files of the in-process Data Adapter. At startup, the files will be copied to the `/deployed_adapters/<adapter-set-folder>/<installDir>` directory in the directory in the container.
 
 **Type:** string
@@ -4263,6 +4298,7 @@ Optional. Determines the ClassLoader to be used to load the Adapter related clas
 **Default:** `"common"`
 ### [adapters.myAdapterSet.metadataProvider.inProcessMetadataAdapter.configMapRef](https://github.com/Lightstreamer/helm-charts/blob/main/charts/lightstreamer/values.yaml#L4024)
      
+Optional. The reference to a ConfigMap containing extra configuration files of the in-process Metadata Adapter. At startup, the files will be copied to the `/deployed_adapters/<adapter-set-folder>/<installDir>` directory in the container.
 Optional. The reference to a ConfigMap containing extra configuration files of the in-process Metadata Adapter. At startup, the files will be copied to the `/deployed_adapters/<adapter-set-folder>/<installDir>` directory in the container.
 
 **Type:** string
@@ -4875,6 +4911,7 @@ Optional. Authentication settings for the connection.
 ### [connectors.kafkaConnector.connections.aConnectionConfiguration.authentication.credentialsSecretRef](https://github.com/Lightstreamer/helm-charts/blob/main/charts/lightstreamer/values.yaml#L5541)
      
 Mandatory if `mechanism` is set to `PLAIN`, `SCRAM-SHA-256`, `SCRAM-SHA-512`. The name of the Secret containing the credentials. The Secret must contain the keys `user` and `password`.
+Mandatory if `mechanism` is set to `PLAIN`, `SCRAM-SHA-256`, `SCRAM-SHA-512`. The name of the Secret containing the credentials. The Secret must contain the keys `user` and `password`.
 
 **Type:** string
 
@@ -4927,6 +4964,7 @@ Mandatory. The name of the Kerberos service.
 **Default:** `nil`
 ### [connectors.kafkaConnector.connections.aConnectionConfiguration.authentication.gssapi.keytabFilePathRef](https://github.com/Lightstreamer/helm-charts/blob/main/charts/lightstreamer/values.yaml#L5552)
      
+Mandatory if `enableKeytab` is set to `true`. The ConfigMap name and key where the keytab file is stored.
 Mandatory if `enableKeytab` is set to `true`. The ConfigMap name and key where the keytab file is stored.
 
 **Type:** object
@@ -5197,6 +5235,7 @@ Mandatory if `type` is set to `AVRO` or `PROTOBUF` and `enableSchemaRegistry` is
 ### [connectors.kafkaConnector.connections.aConnectionConfiguration.record.keyEvaluator.protobufMessageType](https://github.com/Lightstreamer/helm-charts/blob/main/charts/lightstreamer/values.yaml#L5695)
      
 Mandatory if `type` is set to `PROTOBUF` and a binary descriptor file is provided through `localSchemaFilePathRef`. Specifies the name of the Protobuf message type to be used for deserializing the key of a Kafka record.
+Mandatory if `type` is set to `PROTOBUF` and a binary descriptor file is provided through `localSchemaFilePathRef`. Specifies the name of the Protobuf message type to be used for deserializing the key of a Kafka record.
 
 **Type:** string
 
@@ -5292,7 +5331,7 @@ Mandatory. Record routings settings.
 ```
 ### [connectors.kafkaConnector.connections.aConnectionConfiguration.routing.enableTopicRegEx](https://github.com/Lightstreamer/helm-charts/blob/main/charts/lightstreamer/values.yaml#L5821)
      
-Optional. Enables treating `connectors.kafkaConnector.routing.topicMappings.{}.topic` as a regular expression instead of a literal topic name. Not supported if `consumer.mode` is set to `MANUAL`.
+Optional. Enables treating `connectors.kafkaConnector.routing.topicMappings.{}.topic` as a regular expression instead of a literal topic name. Not supported if `consumerMode` is set to `MANUAL`.
 
 **Type:** bool
 
@@ -5328,7 +5367,7 @@ At least one must be provided. Maps a Kafka topic as follows: - to one or more s
 ```
 ### [connectors.kafkaConnector.connections.aConnectionConfiguration.routing.topicMappings.aTopicMapping.fromPartitions](https://github.com/Lightstreamer/helm-charts/blob/main/charts/lightstreamer/values.yaml#L5811)
      
-Optional but only effective if `consumer.mode` is set to `MANUAL`. Lists the partitions of the topic to be manually assigned to this consumer. Every entry in the list must be a valid partition number or an inclusive range (e.g. "0", "1", "2-4").
+Optional but only effective if `consumerMode` is set to `MANUAL`. Lists the partitions of the topic to be manually assigned to this consumer. Every entry in the list must be a valid partition number or an inclusive range (e.g. "0", "1", "2-4").
 
 **Type:** list
 
@@ -5463,12 +5502,14 @@ Optional. Local schema files used for message validation.
 ### [connectors.kafkaConnector.localSchemaFiles.myKeySchema](https://github.com/Lightstreamer/helm-charts/blob/main/charts/lightstreamer/values.yaml#L5937)
      
 Optional. The ConfigMap name and key where the local key schema file is stored.
+Optional. The ConfigMap name and key where the local key schema file is stored.
 
 **Type:** object
 
 **Default:** `nil`
 ### [connectors.kafkaConnector.localSchemaFiles.myValueSchema](https://github.com/Lightstreamer/helm-charts/blob/main/charts/lightstreamer/values.yaml#L5943)
      
+Optional. The ConfigMap name and key where the local value schema file is stored.
 Optional. The ConfigMap name and key where the local value schema file is stored.
 
 **Type:** object
@@ -5606,6 +5647,7 @@ Mandatory. Defines the provisioning method of the Lightstreamer Kafka Connector.
 ### [connectors.kafkaConnector.provisioning.fromGitHubRelease](https://github.com/Lightstreamer/helm-charts/blob/main/charts/lightstreamer/values.yaml#L5323)
      
 The Lightstreamer Kafka Connector release to download from the GitHub official repository at startup. Once downloaded, the package will be deployed to the `/deployed_adapters/kafka-connector` directory in the container. Example: "2.1.1"
+The Lightstreamer Kafka Connector release to download from the GitHub official repository at startup. Once downloaded, the package will be deployed to the `/deployed_adapters/kafka-connector` directory in the container. Example: "2.1.1"
 
 **Type:** string
 
@@ -5633,6 +5675,7 @@ The reference to a volume where the Kafka Connector zip package is stored. At st
 **Default:** `{"filePath":null,"name":null}`
 ### [connectors.kafkaConnector.provisioning.fromVolume.filePath](https://github.com/Lightstreamer/helm-charts/blob/main/charts/lightstreamer/values.yaml#L5341)
      
+The file path to the Kafka Connector zip package in the volume, e.g.: `/connectors/lightstreamer-kafka-connector-2.1.1.zip`.
 The file path to the Kafka Connector zip package in the volume, e.g.: `/connectors/lightstreamer-kafka-connector-2.1.1.zip`.
 
 **Type:** string
@@ -5666,6 +5709,7 @@ Optional but only effective if `provider` is set to `AZURE`. Azure Schema Regist
 ### [connectors.kafkaConnector.schemaRegistries.mySchemaRegistry.azure.credentialsSecretRef](https://github.com/Lightstreamer/helm-charts/blob/main/charts/lightstreamer/values.yaml#L6027)
      
 Mandatory. The name of the Secret containing the credentials for authentication with the Azure Schema Registry. The Secret must contain the keys `client_id`, `tenant_id`, and `client_secret`.
+Mandatory. The name of the Secret containing the credentials for authentication with the Azure Schema Registry. The Secret must contain the keys `client_id`, `tenant_id`, and `client_secret`.
 
 **Type:** string
 
@@ -5690,6 +5734,7 @@ Optional. Basic HTTP authentication of a connection against the Schema Registry.
 **Default:** `{"credentialsSecretRef":null,"enabled":false}`
 ### [connectors.kafkaConnector.schemaRegistries.mySchemaRegistry.confluent.basicAuthentication.credentialsSecretRef](https://github.com/Lightstreamer/helm-charts/blob/main/charts/lightstreamer/values.yaml#L5983)
      
+Mandatory if `enabled` is set to `true`. The name of the Secret containing the credentials. The Secret must contain the keys `user` and `password`.
 Mandatory if `enabled` is set to `true`. The name of the Secret containing the credentials. The Secret must contain the keys `user` and `password`.
 
 **Type:** string

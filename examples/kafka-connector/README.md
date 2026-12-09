@@ -19,6 +19,7 @@ flowchart LR
 ```
 
 Lightstreamer is configured with the **Kafka Connector** consuming from the `stocks` Kafka topic. Incoming stock events, published as JSON values with an `INTEGER` key (the stock index), are routed to Lightstreamer items following the `stock-[index=N]` template and streamed in real time to the web client served at `/QuickStart`.
+Lightstreamer is configured with the **Kafka Connector** consuming from the `stocks` Kafka topic. Incoming stock events, published as JSON values with an `INTEGER` key (the stock index), are routed to Lightstreamer items following the `stock-[index=N]` template and streamed in real time to the web client served at `/QuickStart`.
 
 The simulated producer continuously publishes stock market events (price changes, bids, asks, etc.) to the `stocks` topic on behalf of 30 different instruments.
 
@@ -52,7 +53,7 @@ Deploy a single-node Apache Kafka broker in KRaft mode using the official [`apac
   oc rollout status statefulset/kafka -n lightstreamer
   ```
 
-This creates a combined controller/broker pod named `kafka-0`, reachable within the cluster at `kafka-0.kafka.lightstreamer.svc.cluster.local:9092`.
+This creates a combined controller/broker Pod named `kafka-0`, reachable within the cluster at `kafka-0.kafka.lightstreamer.svc.cluster.local:9092`.
 
 ### 2. Build and deploy the producer
 

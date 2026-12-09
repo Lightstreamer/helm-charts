@@ -17,6 +17,21 @@ checked against the full dotted path of the YAML key defined on line <n>
 
 Naming-convention warnings (never fatal) flag link texts that break the
 full/relative path pattern used in the document.
+Every Markdown link of the form [text](charts/lightstreamer/values.yaml#L<n>) is
+checked against the full dotted path of the YAML key defined on line <n>
+(commented-out example keys included):
+
+* Key links (`key`, `parent.key`, `dataProviders.<name>.key`): the link text must
+  be a whole-segment suffix of the target path. `<...>` and `{}` match any
+  single segment.
+* Role links ([Metadata Adapter], [Proxy Data Adapter], ...): the target must be
+  the key named right before the parenthesis (e.g. "- `installDir` ([Metadata
+  Adapter](...), ...)") inside the block of that role.
+* Other links (e.g. [values.yaml]) cannot be validated; they are listed as
+  "unverified" with the line they currently land on.
+
+Naming-convention warnings (never fatal) flag link texts that break the
+full/relative path pattern used in the document.
 
 Usage:
   python3 check-refs.py                  # check only
@@ -29,7 +44,18 @@ Usage:
 """
 
 import argparse
+  python3 check-refs.py                  # check only
+  python3 check-refs.py --fix            # fix wrong line numbers in place; ambiguous links
+                                         # follow the shift of nearby unambiguous ones
+  python3 check-refs.py --fix --base REV # also track keys from the values.yaml the doc was
+                                         # last in sync with: git revision or file path
+  python3 check-refs.py --no-style       # skip naming-convention warnings
+  python3 check-refs.py --doc FILE --values FILE   # check other copies
+"""
+
+import argparse
 import re
+import subprocess
 import subprocess
 import sys
 from pathlib import Path
@@ -404,10 +430,15 @@ def main() -> int:
             print()
 
     checked = len(links) - len(unverified)
+    checked = len(links) - len(unverified)
     if errors:
         print(f"Checked {checked} refs ({len(unverified)} unverified) — {errors} error(s)"
               + (f", {fixed} fixed" if args.fix else ""))
+        print(f"Checked {checked} refs ({len(unverified)} unverified) — {errors} error(s)"
+              + (f", {fixed} fixed" if args.fix else ""))
     else:
+        print(f"Checked {checked} refs ({len(unverified)} unverified) — all OK")
+    return 1 if errors > fixed else 0
         print(f"Checked {checked} refs ({len(unverified)} unverified) — all OK")
     return 1 if errors > fixed else 0
 

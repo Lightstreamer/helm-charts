@@ -41,7 +41,7 @@ image:
   # @default -- .Chart.appVersion
   tag: "latest"
 
-# The reference to Kubernetes secrets containing the credentials to pull the
+# The reference to Kubernetes Secrets containing the credentials to pull the
 # image.
 imagePullSecrets: []
 
@@ -49,17 +49,17 @@ imagePullSecrets: []
 # See https://kubernetes.io/docs/concepts/security/service-accounts/.
 serviceAccount:
 
-  # -- Specifies whether a Service Account should be created.
+  # -- Specifies whether a ServiceAccount should be created.
   create: true
 
-  # -- Specifies whether a Service Account should automatically mount a
+  # -- Specifies whether a ServiceAccount should automatically mount a
   # ServiceAccount's API credentials.
   automount: true
 
-  # -- Annotations to add to the Service Account.
+  # -- Annotations to add to the ServiceAccount.
   annotations: {}
 
-  # -- The name of the Service Account to use.
+  # -- The name of the ServiceAccount to use.
   # If not set and `create` is `true`, a name is generated using the fullname
   # template.
   name: ""
@@ -354,7 +354,7 @@ service:
   # -- Optional. The external traffic policy for the Service. Applies when
   # `type` is `NodePort` or `LoadBalancer`. Set to `Local` to preserve the
   # client source IP and keep traffic on the receiving node; set to `Cluster`
-  # (default) to allow kube-proxy to forward traffic to any pod in the cluster.
+  # (default) to allow kube-proxy to forward traffic to any Pod in the cluster.
   # See https://kubernetes.io/docs/concepts/services-networking/service/#traffic-policies.
   externalTrafficPolicy:
 
@@ -1371,6 +1371,9 @@ security:
       # -- Optional. Defines a rule against which Origin headers will be
       # checked.
       fromEveryWhere:
+
+        # -- Optional. Enables this specific cross-origin rule.
+        enabled: false
 
         # -- Optional. Enables this specific cross-origin rule.
         enabled: false
@@ -4555,7 +4558,7 @@ adapters:
           enabled: false
 
           # -- Optional but ineffective if `enabled` is set to `false`. The
-          # reference to the secrets containing the credentials of the users
+          # reference to the Secrets containing the credentials of the users
           # allowed to connect.
           # Every Secret must contain the keys `user` and `password`.
           credentialSecrets: []
@@ -5022,7 +5025,7 @@ adapters:
             enabled: false
 
             # -- Mandatory if `enabled` is set to `true`. The reference to the
-            # secrets containing the credentials of the users allowed to
+            # Secrets containing the credentials of the users allowed to
             # connect.
             # Every Secret must contain the keys `user` and `password`.
             credentialSecrets: []
@@ -5471,7 +5474,7 @@ connectors:
         #   ignored.
         consumerMode: GROUP
 
-        # -- (string) Optional but only effective if `consumer.mode` is set to
+        # -- (string) Optional but only effective if `consumerMode` is set to
         # `GROUP`. The name of the consumer group this connection belongs to.
         # Sets the value for the `groupId` key used to configure the internal
         # Kafka Consumer.
@@ -5803,7 +5806,7 @@ connectors:
                 # - "stockTemplate"
                 # - "anotherTemplate"
 
-              # -- Optional but only effective if `consumer.mode` is set to
+              # -- Optional but only effective if `consumerMode` is set to
               # `MANUAL`. Lists the partitions of the topic to be manually
               # assigned to this consumer.
               # Every entry in the list must be a valid partition number or an
@@ -5817,7 +5820,7 @@ connectors:
           # -- Optional. Enables treating
           # `connectors.kafkaConnector.routing.topicMappings.{}.topic` as a
           # regular expression instead of a literal topic name. Not supported
-          # if `consumer.mode` is set to `MANUAL`.
+          # if `consumerMode` is set to `MANUAL`.
           enableTopicRegEx: false
 
         # -- Mandatory. Record mappings configuration.

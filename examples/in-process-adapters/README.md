@@ -23,9 +23,12 @@ Lightstreamer is configured with:
 Both adapters are compiled into a JAR and baked into a custom Docker image that extends the official Lightstreamer image.
 
 ## The Adapter Set example project
+## The Adapter Set example project
 
 The [`example-adapter-set/`](example-adapter-set/) folder is a self-contained Gradle project that produces a sample Hello World–style Adapter Set with two adapters:
 
+- `SimpleMetadataAdapter` (extends `LiteralBasedProvider`): handles client authentication and item validation
+- `SimpleDataAdapter`: generates sample real-time data (alternating "Hello" / "World" messages)
 - `SimpleMetadataAdapter` (extends `LiteralBasedProvider`): handles client authentication and item validation
 - `SimpleDataAdapter`: generates sample real-time data (alternating "Hello" / "World" messages)
 
@@ -164,7 +167,7 @@ Then open <http://127.0.0.1:8080/index.html>. The provided [`values.yaml`](value
 
 The steps below remove only the resources created by this example. The `lightstreamer` namespace/project is left in place, so this workflow is safe on shared or admin-provisioned projects where you don't have delete rights.
 
-Uninstall the Helm chart first to stop the pods:
+Uninstall the Helm chart first to stop the Pods:
 
 ```sh
 helm uninstall lightstreamer --namespace lightstreamer
