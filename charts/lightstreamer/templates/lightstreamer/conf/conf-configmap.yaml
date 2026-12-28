@@ -28,3 +28,4 @@ data:
   lightstreamer_edition_conf.xml: |-
     {{- include "lightstreamer.configuration.edition" . | nindent 4 }}
 {{ (.Files.Glob "files/conf/*.properties").AsConfig | nindent 2 }}
+{{ (.Files.Glob "files/conf/lightstreamer_otel_conf.yaml").AsConfig | nindent 2 }}
