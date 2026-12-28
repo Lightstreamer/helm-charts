@@ -59,6 +59,7 @@ This document describes how to publish a new version of the Lightstreamer Helm c
      helm repo update
      helm search repo lightstreamer/lightstreamer --versions
      ```
+     Pre-release versions (e.g. `2.0.0-alpha.1`) are hidden by default: add `--devel` to `helm search repo` to list them, and pass `--devel` or an explicit `--version <version>` to `helm install`/`helm upgrade` to deploy them.
 
 ## How it works
 
