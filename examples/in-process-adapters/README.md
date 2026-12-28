@@ -179,7 +179,11 @@ Then delete the readiness-script ConfigMap created in step 2 (Helm does not mana
 kubectl delete configmap readiness-script-map --namespace lightstreamer
 ```
 
-Then remove the image build resources from the [`example-adapter-set/`](example-adapter-set/) folder:
+Then move into the [`example-adapter-set/`](example-adapter-set/) folder and remove the image build resources:
+
+```sh
+cd example-adapter-set/
+```
 
 - **Any Kubernetes distribution**:
   ```sh
