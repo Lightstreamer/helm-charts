@@ -1,6 +1,6 @@
 # Changelog
 
-## [2.0.0-alpha.1] - Unreleased
+## [2.0.0-alpha.1] - 2026-12-28
 
 ### Changed
 
