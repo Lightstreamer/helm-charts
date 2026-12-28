@@ -24,7 +24,7 @@ type: application
 version: 2.0.0-alpha.1
 
 # The Lightstreamer Broker version
-appVersion: "8.0.0-alpha.1"
+appVersion: "8.0.0-alpha1"
 
 home: "https://github.com/Lightstreamer/helm-charts"
 sources: ["https://github.com/Lightstreamer/helm-charts/tree/main/charts/lightstreamer"]
