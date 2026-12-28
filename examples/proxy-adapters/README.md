@@ -192,7 +192,7 @@ helm uninstall lightstreamer --namespace lightstreamer
 kubectl delete configmap example-proxy-adapter-pages -n lightstreamer
 ```
 
-Then remove the Node.js adapter resources from the [`example-proxy-adapter-set/`](example-proxy-adapter-set/) folder:
+Then, still from the [`example-proxy-adapter-set/`](example-proxy-adapter-set/) folder used in the deployment steps, remove the Node.js adapter resources:
 
 - **Any Kubernetes distribution**:
   ```sh
