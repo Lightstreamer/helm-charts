@@ -156,7 +156,7 @@ Render the Lightstreamer edition configuration file
       {{- if .licenseValidation | eq "FILE" }}
          <file_path>enterprise-license/{{ required "license.enterprise.filePathSecretRef.key must be set" (.filePathSecretRef).key }}</file_path>
       {{- else }}
-          <file_path></file_path>
+         <file_path></file_path>
       {{- end }}
       
          <!-- Restrict the feature set with respect to the license in use.
@@ -167,8 +167,8 @@ Render the Lightstreamer edition configuration file
               - N: use the feature set specified by the license in use.
               Default: N -->
          <restricted_feature_set>{{ (.optionalFeatures).enableRestrictedFeaturesSet | default false | ternary "Y" "N" }}</restricted_feature_set>
-    {{- end }} {{/* of with .enterprise */}}
-  {{- end }} {{/* of if eq .edition "ENTERPRISE" */}}
+    {{- end }}{{/* of with .enterprise */}}
+  {{- end }}{{/* of if eq .edition "ENTERPRISE" */}}
 
       </enterprise_edition_details>
 
@@ -373,8 +373,8 @@ Render the Lightstreamer edition configuration file
               - Y: enable feature
               - N: disable feature -->
          <feature id="generic_client">{{ required "license.enterprise.optionalFeatures.enableGenericClient must be set" .enableGenericClient | ternary "Y" "N" }}</feature>
-    {{- end }} {{/* of .enterprise.features */}}
-  {{- end }} {{/* of .enterprise.optionalFeatures */}}
+    {{- end }}{{/* of .enterprise.features */}}
+  {{- end }}{{/* of .enterprise.optionalFeatures */}}
 
       </optional_features>
 
@@ -412,7 +412,7 @@ Render the Lightstreamer edition configuration file
 
     {{- range $index, $proxy := .httpProxies }}
       {{- $_ := required (printf "license.proxy.httpProxies[%d] must be set" $index) $proxy }}
-      {{- if (eq $index 0) }} 
+      {{- if (eq $index 0) }}
 
       <!-- Cumulative. HTTP Proxy Server configuration.
            If multiple occurrences of <http_proxy> are supplied, the proxies
@@ -456,7 +456,7 @@ Render the Lightstreamer edition configuration file
         {{- end}}
 
       </http_proxy>
-    {{- end }} {{/* of .httpProxies */}}
+    {{- end }}{{/* of .httpProxies */}}
 
     {{- range $index, $proxy := .socksProxies }}
       {{- $_ := required (printf "license.proxy.socksProxies[%d] must be set" $index) $proxy }}
@@ -508,7 +508,7 @@ Render the Lightstreamer edition configuration file
         {{- end }}
 
       </socks_proxy>
-    {{- end }} {{/* range .socksProxies */}}
+    {{- end }}{{/* range .socksProxies */}}
 
       <!-- Configure one or multiple proxy auto-config (PAC) files, for simpler
            proxy configuration. -->
@@ -521,7 +521,7 @@ Render the Lightstreamer edition configuration file
          <file_url>{{ required (printf "license.proxy.pacFiles.fileUrls[%d] must be set" $index) $fileUrl }}</file_url>
       {{- else }}
          <file_url></file_url>
-      {{- end }} {{/* of .fileUrls */}}
+      {{- end }}{{/* of .fileUrls */}}
 
          <!-- Cumulative. Path of the PAC file, in case it is stored on the file system.
               Example: C:\mypath\myfile.pac -->
@@ -531,8 +531,8 @@ Render the Lightstreamer edition configuration file
          <file_path>proxy-pac-files/{{ $name }}/{{ $file }}</file_path>
       {{- else }}
          <file_path></file_path>
-      {{- end }} {{/* of .filePaths */}}
-    {{- end }} {{/* of .pacFiles */}}
+      {{- end }}{{/* of .filePaths */}}
+    {{- end }}{{/* of .pacFiles */}}
 
       </pac_files>
 
@@ -548,7 +548,7 @@ Render the Lightstreamer edition configuration file
            without a proxy.
            Example: 200.0.0.1 -->
       <network_interface>{{ .networkInterface }}</network_interface>
-  {{- end }} {{/* of .proxy */}}
+  {{- end }}{{/* of .proxy */}}
 
    </proxy>
 
@@ -581,4 +581,4 @@ Render the Lightstreamer edition configuration file
      Note that, on Windows, if a drive name is not specified, a double initial
      slash or backslash is needed to make a path absolute. -->
 {{- end }}
-{{- end }} {{/* of .license */}}
+{{- end }}{{/* of .license */}}

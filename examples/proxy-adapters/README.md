@@ -76,17 +76,19 @@ example-proxy-adapter-set/
 
 ### 1. Build the Remote Adapter image
 
-From the [`example-proxy-adapter-set/`](example-proxy-adapter-set/) folder, run `build.sh` with the appropriate target. Optionally edit [`adapter.cjs`](example-proxy-adapter-set/adapter.cjs) beforehand to customise the adapter logic.
+Move into the [`example-proxy-adapter-set/`](example-proxy-adapter-set/) folder. Optionally edit [`adapter.cjs`](example-proxy-adapter-set/adapter.cjs) beforehand to customise the adapter logic.
 
 ```sh
 cd example-proxy-adapter-set/
 ```
 
-- **Any Kubernetes distribution**: build and push the image to a registry accessible by your cluster nodes:
+Then run `build.sh` with the target matching your platform:
+
+- **Any Kubernetes distribution**: build the image and push it to a registry accessible by your cluster nodes:
   ```sh
   REGISTRY=myregistry.example.com/myorg ./build.sh kubernetes
   ```
-  Set `REGISTRY` to the prefix of your container registry. The image will be tagged and pushed as `${REGISTRY}/example-proxy-adapter:1.0.0`.
+  Set `REGISTRY` to the prefix of your container registry. The image is tagged and pushed as `${REGISTRY}/example-proxy-adapter:1.0.0`. If `REGISTRY` is unset, the image is only built locally as `example-proxy-adapter:1.0.0` and nothing is pushed: this is only useful if the cluster shares your Docker daemon, as in the Minikube shortcut below.
 
   > **Minikube shortcut**: If you are using Minikube for local development you can avoid a remote registry entirely by pointing your shell at Minikube's built-in Docker daemon before running the script. The image is then built directly inside Minikube and no push is needed:
   > ```sh
@@ -104,7 +106,7 @@ At the end, the script prints the command to deploy the Remote Adapter (used in 
 
 ### 2. Install the Lightstreamer Helm chart
 
-Create a ConfigMap from the [`index.html`](example-proxy-adapter-set/index.html) web client, which the provided [`values.yaml`](values.yaml) mounts as the root of Lightstreamer's built-in web server:
+Still from the [`example-proxy-adapter-set/`](example-proxy-adapter-set/) folder, create a ConfigMap from the [`index.html`](example-proxy-adapter-set/index.html) web client, which the provided [`values.yaml`](values.yaml) mounts as the root of Lightstreamer's built-in web server:
 
 - **Any Kubernetes distribution**:
   ```sh
@@ -144,9 +146,9 @@ The provided [`values.yaml`](values.yaml) defines an Adapter Set with an In-Proc
 
 Once Lightstreamer is running and the Proxy Data Adapter is ready to accept connections, deploy the Remote Adapter by running the command printed by `build.sh` in step 1. For example:
 
-- **Any Kubernetes distribution**:
+- **Any Kubernetes distribution**: use the image reference from your registry (with the Minikube shortcut, set `IMAGE_REF=example-proxy-adapter:1.0.0` instead):
   ```sh
-  IMAGE_REF=example-proxy-adapter:1.0.0 envsubst '${IMAGE_REF}' < deployment.yaml.tmpl | kubectl apply -f -
+  IMAGE_REF=myregistry.example.com/myorg/example-proxy-adapter:1.0.0 envsubst '${IMAGE_REF}' < deployment.yaml.tmpl | kubectl apply -f -
   kubectl rollout status deployment/example-proxy-adapter -n lightstreamer
   kubectl logs -l app=example-proxy-adapter -n lightstreamer
   ```
@@ -190,13 +192,13 @@ helm uninstall lightstreamer --namespace lightstreamer
 kubectl delete configmap example-proxy-adapter-pages -n lightstreamer
 ```
 
-Then remove the Node.js adapter resources from the [`example-proxy-adapter-set/`](example-proxy-adapter-set/) folder:
+Then, still from the [`example-proxy-adapter-set/`](example-proxy-adapter-set/) folder used in the deployment steps, remove the Node.js adapter resources:
 
 - **Any Kubernetes distribution**:
   ```sh
   REGISTRY=myregistry.example.com/myorg ./undeploy.sh kubernetes
   ```
-  Deletes the Node.js adapter Deployment and removes the local Docker image (if `REGISTRY` is set).
+  Deletes the Node.js adapter Deployment and removes the local Docker image. Pass the same `REGISTRY` used at build time (or none, for the Minikube shortcut) so that the right image tag is removed.
 
   > **Minikube shortcut**: If you built the image inside Minikube's Docker daemon, point your shell at it again before running the script so that the image is removed from the correct daemon:
   > ```sh

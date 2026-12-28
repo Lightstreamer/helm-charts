@@ -1,0 +1,191 @@
+# Do not remove this line. File tag: otel_conf-APV-8.0.0-alpha1.
+
+# OpenTelemetry SDK configuration for Lightstreamer.
+# Loaded at startup; see the <opentelemetry> block of lightstreamer_conf.xml
+# for its location and for the Lightstreamer-specific OpenTelemetry settings.
+#
+# This file follows the standard OpenTelemetry declarative configuration
+# format; for the full list of the available options, see:
+#   https://opentelemetry.io/docs/languages/sdk-configuration/declarative-configuration/
+#   https://opentelemetry.io/docs/specs/otel-config/types/
+#
+# Environment variables: values may contain ${VAR} or ${VAR:-default}
+# references, which are resolved at load time. No other environment
+# variable is consulted: the standard OTEL_* variables are taken into
+# account only where they are referenced below.
+#
+# Durations are expressed in milliseconds.
+#
+# The Server supplies the following resource attributes, unless they are
+# configured here (or in OTEL_RESOURCE_ATTRIBUTES):
+#   service.version  (the Server version)
+#   host.name        (the local host name)
+# The SDK also supplies the telemetry.sdk.* attributes.
+#
+# IMPORTANT: OpenTelemetry log and metric export requires the JMX feature
+# in the Lightstreamer license. When the feature is not granted, this
+# configuration file is still loaded, but the SDK is shut down right after
+# the license check completes; a WARN message is emitted on the Server log.
+
+file_format: "1.2"
+
+# OpenTelemetry is disabled by default; set this to false, or set the
+# OTEL_SDK_DISABLED environment variable to false, to enable it.
+disabled: ${OTEL_SDK_DISABLED:-true}
+
+# Resource attributes attached to every signal.
+resource:
+  attributes:
+    - name: service.name
+      value: ${OTEL_SERVICE_NAME:-lightstreamer}
+    - name: service.namespace
+      value: lightstreamer
+    # Recommended when several Server instances are running.
+    # - name: service.instance.id
+    #   value: ${OTEL_SERVICE_INSTANCE_ID}
+    # - name: deployment.environment.name
+    #   value: production
+
+    # Examples of infrastructure attributes; uncomment the ones that apply
+    # to your deployment. The referenced environment variables are not
+    # predefined: make sure that they are set (in Kubernetes, typically
+    # through the Downward API, e.g. valueFrom: fieldRef: metadata.name).
+
+    # Host (host.name is supplied by the Server; the following ones are
+    # recommended when host.name is not unique, e.g. in the cloud)
+    # - name: host.id
+    #   value: ${HOST_ID}
+    # - name: host.arch
+    #   value: ${HOST_ARCH}
+    # - name: host.type
+    #   value: ${HOST_TYPE}
+
+    # Cloud
+    # - name: cloud.provider
+    #   value: ${CLOUD_PROVIDER}
+    # - name: cloud.region
+    #   value: ${CLOUD_REGION}
+    # - name: cloud.availability_zone
+    #   value: ${CLOUD_AZ}
+    # - name: cloud.account.id
+    #   value: ${CLOUD_ACCOUNT_ID}
+
+    # Kubernetes
+    # - name: k8s.cluster.name
+    #   value: ${K8S_CLUSTER_NAME}
+    # - name: k8s.namespace.name
+    #   value: ${K8S_NAMESPACE}
+    # - name: k8s.pod.name
+    #   value: ${K8S_POD_NAME}
+    # - name: k8s.pod.uid
+    #   value: ${K8S_POD_UID}
+    # - name: k8s.node.name
+    #   value: ${K8S_NODE_NAME}
+    # - name: k8s.deployment.name
+    #   value: ${K8S_DEPLOYMENT_NAME}
+
+    # Container
+    # - name: container.id
+    #   value: ${CONTAINER_ID}
+    # - name: container.image.name
+    #   value: ${CONTAINER_IMAGE_NAME}
+    # - name: container.image.tag
+    #   value: ${CONTAINER_IMAGE_TAG}
+
+  # Further attributes can be supplied through the standard
+  # OTEL_RESOURCE_ATTRIBUTES environment variable (k1=v1,k2=v2,...).
+  # In Kubernetes, it can be built in the pod spec from Downward API values,
+  # e.g. "k8s.pod.name=$(POD_NAME),k8s.namespace.name=$(POD_NAMESPACE)".
+  # As an alternative to configuring them here, infrastructure attributes
+  # (k8s.*, cloud.*, host.*, container.*) can be added downstream by the
+  # OpenTelemetry Collector, if used: its k8sattributes processor looks up
+  # the sending pod in the Kubernetes API, and its resourcedetection
+  # processor queries the host and the cloud provider metadata.
+  # The attributes configured above take precedence.
+  attributes_list: ${OTEL_RESOURCE_ATTRIBUTES}
+
+# Context propagators. Configuring them does not enable trace export.
+propagator:
+  composite:
+    - tracecontext:
+    - baggage:
+
+# Logs: Server log records, through the Logback appender configured
+# in lightstreamer log configuration file. Remove this section to disable
+# log export.
+logger_provider:
+  processors:
+    # NOTE: a "simple" processor exports synchronously on the caller thread
+    # and is intended only for debug/testing; choosing it emits a WARN at
+    # startup. For production use "batch".
+    - batch:
+        max_queue_size: 8192
+        max_export_batch_size: 1024
+        schedule_delay: 1000
+        export_timeout: 30000
+        exporter:
+          otlp_grpc:
+            endpoint: ${OTEL_EXPORTER_OTLP_ENDPOINT:-http://localhost:4317}
+            timeout: 10000
+            compression: gzip
+            # Additional headers, e.g. for authentication, can be configured here
+            # or through the standard OTEL_EXPORTER_OTLP_HEADERS variable.
+            # headers:
+            #   - name: Authorization
+            #     value: Bearer ${OTEL_AUTH_TOKEN}
+            headers_list: ${OTEL_EXPORTER_OTLP_HEADERS}
+
+# Metrics: Server metrics, taken from the JMX MBeans.
+# Remove this section to disable metric export.
+# The bridge of the per-session MBeans is configured through the
+# <export_session_mbeans> element of lightstreamer_conf.xml.
+meter_provider:
+  readers:
+    - periodic:
+        interval: 15000
+        timeout: 10000
+        exporter:
+          otlp_grpc:
+            endpoint: ${OTEL_EXPORTER_OTLP_ENDPOINT:-http://localhost:4317}
+            timeout: 10000
+            compression: gzip
+            headers_list: ${OTEL_EXPORTER_OTLP_HEADERS}
+            # cumulative | delta | low_memory
+            temporality_preference: cumulative
+    # Optional pull-based Prometheus endpoint, exposed at
+    # http://<host>:<port>/metrics. Note that this exporter is still
+    # experimental in the OpenTelemetry configuration schema.
+    # - pull:
+    #     exporter:
+    #       prometheus/development:
+    #         host: 0.0.0.0
+    #         port: 9464
+
+# Traces: NOT SUPPORTED in this release; if this section is uncommented,
+# it is ignored and a warning is logged. The example below is provided
+# only as a reference for future releases.
+# tracer_provider:
+#   processors:
+#     - batch:
+#         max_queue_size: 2048
+#         max_export_batch_size: 512
+#         schedule_delay: 5000
+#         export_timeout: 30000
+#         exporter:
+#           otlp_grpc:
+#             endpoint: ${OTEL_EXPORTER_OTLP_ENDPOINT:-http://localhost:4317}
+#             timeout: 10000
+#             compression: gzip
+#             headers_list: ${OTEL_EXPORTER_OTLP_HEADERS}
+#   # Sampling: honor the decision of the caller, if any; otherwise sample
+#   # a fraction of the traces (e.g. trace_id_ratio_based: ratio: 0.01).
+#   sampler:
+#     parent_based:
+#       root:
+#         always_on:
+#   limits:
+#     attribute_count_limit: 128
+#     event_count_limit: 128
+#     link_count_limit: 128
+#     event_attribute_count_limit: 128
+#     link_attribute_count_limit: 128
