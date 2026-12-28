@@ -671,7 +671,7 @@ The Community edition can be used for free but has the following limitations:
 - Maximum downstream message rate of 1 message/sec
 - Limited features compared to Enterprise edition
 
-See the [Software License Agreement](https://lightstreamer.com/distros/ls-server/7.4.9/Lightstreamer%20Software%20License%20Agreement.pdf) for complete details.
+See the [Software License Agreement](https://lightstreamer.com/distros/ls-server/8.0.0-alpha1/Lightstreamer%20Software%20License%20Agreement.pdf) for complete details.
 
 To configure the Community edition:
 
