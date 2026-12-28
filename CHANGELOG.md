@@ -1,5 +1,59 @@
 # Changelog
 
+## [2.0.0-alpha.1] - Unreleased
+
+### Changed
+
+- Updated Lightstreamer Broker to 8.0.0-alpha1. ([#5](https://github.com/Lightstreamer/helm-charts/pull/5))
+- **Breaking:** Updated the `lightstreamer_conf.xml`, `lightstreamer_edition_conf.xml`, `lightstreamer_log_conf.xml`, `adapters.xml`, and MPN configuration templates to the Broker 8.0.0 schema; see the migration notes below for the renamed and removed settings. ([#5](https://github.com/Lightstreamer/helm-charts/pull/5))
+- **Breaking:** Replaced `pushSession.subscriptionTimeoutMillis` with `pushSession.subscriptionTimeoutConfig` (`scope` and `timeoutMillis`). ([#5](https://github.com/Lightstreamer/helm-charts/pull/5))
+- **Breaking:** Replaced `management.dashboard.enableJmxTree` with the `management.dashboard.jmxTree` block, which configures the new Hawtio-based JMX Tree page (`enabled`, `sessionMbeans`, `hawtio`, `additionalDomains`, `enforceReferrer`). ([#5](https://github.com/Lightstreamer/helm-charts/pull/5))
+- Updated the logging configuration: added the `init.adapters`, `pump.upd`, `preprocessor.checks`, `mpn.requests.client`, and `adapters` sub-loggers of `lightstreamerLogger`, and replaced the `org.restlet`, `org.jminix`, and `common.jmx.velocity` loggers with `org.eclipse.jetty`, `io.hawt`, and `org.jolokia`, at `WARN` level. ([#5](https://github.com/Lightstreamer/helm-charts/pull/5))
+- Changed the defaults of `license.enterprise.optionalFeatures.features.enableMpn` (`false`), `management.jmx.sessionMbeanAvailability` (`"Y"`), `management.jmx.enableLongListProperties` (`false`), and `servers.defaultServer.clientIdentification.proxyProtocolTimeoutMillis` (`5000`) to match the Broker 8.0.0 defaults; see the table below. ([#5](https://github.com/Lightstreamer/helm-charts/pull/5))
+- Made `service` mandatory and improved the validation of `service.ports[*].port` and `targetPort`, with error messages that report the index of the invalid entry. ([#5](https://github.com/Lightstreamer/helm-charts/pull/5))
+- Reworked the validation of required values across the templates, with clearer error messages and safer handling of unset blocks. ([#5](https://github.com/Lightstreamer/helm-charts/pull/5))
+- Updated the examples: `in-process-adapters` now enables the startup, liveness, and readiness probes, with a sample `readiness.sh` provided through a ConfigMap and `jq` installed in the custom image; `in-process-adapters` and `proxy-adapters` serve their `index.html` test page through the Internal Web Server; `kafka-connector` uses Kafka Connector `2.1.2` and reaches the QuickStart page through `kubectl port-forward` also on OpenShift. ([#5](https://github.com/Lightstreamer/helm-charts/pull/5))
+- Updated `DEPLOYMENT.md` (Probes, Readiness check, Monitoring Dashboard, Push session) and the example READMEs, and regenerated the chart `README.md`. ([#5](https://github.com/Lightstreamer/helm-charts/pull/5))
+
+#### Migration
+
+Rename the following settings in your values files:
+
+| 1.x | 2.0.0 |
+| --- | --- |
+| `pushSession.subscriptionTimeoutMillis` | `pushSession.subscriptionTimeoutConfig.timeoutMillis` |
+| `management.dashboard.enableJmxTree` | `management.dashboard.jmxTree.enabled` |
+
+Remove `management.jmx.service`: the chart no longer creates a dedicated Service for the JMX connectors. See the Network access section of `DEPLOYMENT.md` for the alternatives.
+
+If the Monitoring Dashboard is reached through an Ingress or a proxy performing TLS termination, the new `management.dashboard.jmxTree.enforceReferrer` check refuses JMX Tree requests by default; set `enforceReferrer.enableTlsTermination` to `true` in that case.
+
+The following defaults changed; set the previous value explicitly in your values file to restore the old behavior:
+
+| Setting | Previous default | New default |
+| --- | --- | --- |
+| `license.enterprise.optionalFeatures.features.enableMpn` | `true` | `false` |
+| `management.jmx.sessionMbeanAvailability` | `inactive` | `"Y"` |
+| `management.jmx.enableLongListProperties` | `true` | `false` |
+| `servers.defaultServer.clientIdentification.proxyProtocolTimeoutMillis` | `1000` | `5000` |
+| `logging.loggers.org.eclipse.jetty.level`, `io.hawt.level`, `org.jolokia.level` | `ERROR` (as `org.restlet`, `org.jminix`, `common.jmx.velocity`) | `WARN` |
+| `image.tag` | `latest` | unset (the chart's `appVersion`) |
+
+### Added
+
+- Added the Broker 8.0.0 settings `servers.<name>.enableWsfOnlyPolicy`, `license.enterprise.optionalFeatures.features.enableCPPClient`, and, for Adapters, `enableSupportForTLCP26Subscription`, `enableSupportForLiteralBasedSubscriptions`, `taskTimeoutMillis`, and `exitOnFailure`. ([#5](https://github.com/Lightstreamer/helm-charts/pull/5))
+- Added `management.readinessCheck` (`enableAvailabilityOnAllServers`, `availableOnServers`) to expose the `/lightstreamer/readiness_check` endpoint, which reports the availability of the Adapter Sets. ([#5](https://github.com/Lightstreamer/helm-charts/pull/5))
+- Added `deployment.probes.readiness.checkScriptRef`, which makes the readiness probe pipe the `/lightstreamer/readiness_check` response into a user script mounted from a ConfigMap, so that readiness can be decided from the Adapter Set state. ([#5](https://github.com/Lightstreamer/helm-charts/pull/5))
+
+### Removed
+
+- **Breaking:** Removed `management.jmx.service` and the related `management-service.yaml` template, deprecated in `1.2.0`, together with the deprecation warning in `NOTES.txt`; see the migration notes above. ([#5](https://github.com/Lightstreamer/helm-charts/pull/5))
+
+### Fixed
+
+- Fixed the default `image.tag`, which was hard-coded to `latest` instead of following the chart's `appVersion` as documented. The default image is now `lightstreamer:<appVersion>`; set `image.tag` explicitly to keep using `latest`. ([#5](https://github.com/Lightstreamer/helm-charts/pull/5))
+- Fixed `load.serverPoolMaxFree` not honoring its documented default of `10` if explicitly unset: the element was omitted and the Broker fell back to the value of `load.serverPoolMaxSize`. Both `load.serverPoolMaxSize` and `load.serverPoolMaxFree` are now always rendered (defaults `1000` and `10`); an explicit `0` keeps its meaning (unlimited threads / no idle threads). ([#5](https://github.com/Lightstreamer/helm-charts/pull/5))
+
 ## [1.2.2] - 2026-11-17
 
 ### Changed
