@@ -325,7 +325,14 @@ Render the Lightstreamer configuration file.
              When configuring a Security Provider, the related libraries should be added
              to the Server classpath. This is not needed for the Conscrypt provider,
              which is already available in the Server distribution (but note that the
-             library includes native code that only targets the main platforms). -->
+             library includes native code that only targets the main platforms).
+             Moreover, if you leverage the Conscrypt provider, consider that,
+             since Java 24, the load of the native code requires the JVM to be launched
+             with the enable-native-access=ALL-UNNAMED option (with the standard
+             double-dash prefix, which cannot be reported in a JMX comment); this can
+             be done, for instance, by leveraging the JAVA_OPTS environment variable
+             in the supplied launch scripts). -->             
+              -->
       {{- if not (quote .tlsProvider | empty) }}
         <TLS_provider>{{ .tlsProvider }}</TLS_provider>
       {{- else }}
@@ -1480,7 +1487,7 @@ Render the Lightstreamer configuration file.
     {{- $_ := set . "enabled" (not (eq .enabled false)) }}
     {{- if .enabled }}
 
-    <!-- Optional.
+    <!-- Optional. Configuration of the Monitoring Dashboard.
          The Dashboard is a webapp whose pages are embedded in Lightstreamer
          Server and supplied by the Internal Web Server. The main page has
          several tabs, which provide basic monitoring statistics in graphical
