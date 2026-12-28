@@ -46,10 +46,11 @@ example-adapter-set/
 1. Runs `gradlew build`, which compiles the adapter classes and assembles them into `build/libs/example-adapter-set-1.0.0.jar`.
 2. Builds a Docker image using the Dockerfile, which copies the compiled adapter and the test page into the Lightstreamer image:
    ```dockerfile
-   FROM lightstreamer
+   FROM lightstreamer:8.0.0-alpha1
    COPY build/libs/example-adapter-set-1.0.0.jar /lightstreamer/adapters/example-adapter-set/lib/
    COPY index.html /lightstreamer/pages/index.html
    ```
+   The base image is pinned because the `/lightstreamer/readiness_check` endpoint used by the readiness probe requires Lightstreamer 8.0 or later.
 3. Pushes the image to the target registry (or triggers an OpenShift server-side build).
 
 You can use this project as a starting point for your own adapters: replace the source code under `src/`, adjust `build.gradle`, and follow the deployment steps below.
@@ -72,17 +73,19 @@ You can use this project as a starting point for your own adapters: replace the 
 
 ### 1. Build the custom image
 
-From the [`example-adapter-set/`](example-adapter-set/) folder, run `build.sh` with the appropriate target:
+Move into the [`example-adapter-set/`](example-adapter-set/) folder:
 
 ```sh
 cd example-adapter-set/
 ```
 
-- **Any Kubernetes distribution**: build and push the image to a registry accessible by your cluster nodes:
+Then run `build.sh` with the target matching your platform:
+
+- **Any Kubernetes distribution**: build the image and push it to a registry accessible by your cluster nodes:
   ```sh
   REGISTRY=myregistry.example.com/myorg ./build.sh kubernetes
   ```
-  Set `REGISTRY` to the prefix of your container registry. The image will be tagged and pushed as `${REGISTRY}/lightstreamer-example-adapter-set:1.0.0`.
+  Set `REGISTRY` to the prefix of your container registry. The image is tagged and pushed as `${REGISTRY}/lightstreamer-example-adapter-set:1.0.0`. If `REGISTRY` is unset, the image is only built locally as `lightstreamer-example-adapter-set:1.0.0` and nothing is pushed: this is only useful if the cluster shares your Docker daemon, as in the Minikube shortcut below.
 
   > **Minikube shortcut**: If you are using Minikube for local development you can avoid a remote registry entirely by pointing your shell at Minikube's built-in Docker daemon before running the script. The image is then built directly inside Minikube and no push is needed:
   > ```sh
@@ -96,7 +99,7 @@ cd example-adapter-set/
   ./build.sh openshift
   ```
 
-At the end, the script prints the `image.repository` and `image.tag` values to set in your Helm values file.
+At the end, the script prints the `image.repository` and `image.tag` values to set in the next steps.
 
 ### 2. Create the readiness-script ConfigMap
 
@@ -113,13 +116,13 @@ The bundled [`readiness.sh`](readiness.sh) is a sample implementation that demon
 
 ### 3. Install the Lightstreamer Helm chart
 
-Install the chart using the provided [`values.yaml`](values.yaml), overriding the image to point to the custom image built in the previous step:
+Install the chart using the provided [`values.yaml`](values.yaml), overriding the image with the `image.repository` and `image.tag` values printed by `build.sh` in step 1:
 
-- **Any Kubernetes distribution**: use the image reference from your registry:
+- **Any Kubernetes distribution**: use the image reference from your registry (with the Minikube shortcut, set `image.repository=lightstreamer-example-adapter-set` instead):
   ```sh
   helm install lightstreamer lightstreamer/lightstreamer \
-    -f ../values.yaml \
-    --set image.repository=lightstreamer-example-adapter-set \
+    -f values.yaml \
+    --set image.repository=myregistry.example.com/myorg/lightstreamer-example-adapter-set \
     --set image.tag=1.0.0 \
     --namespace lightstreamer
   kubectl rollout status deployment/lightstreamer -n lightstreamer
@@ -129,7 +132,7 @@ Install the chart using the provided [`values.yaml`](values.yaml), overriding th
 - **OpenShift**: use the image reference printed by `build.sh`, for example:
   ```sh
   helm install lightstreamer lightstreamer/lightstreamer \
-    -f ../values.yaml \
+    -f values.yaml \
     --set image.repository=image-registry.openshift-image-registry.svc:5000/lightstreamer/lightstreamer-example-adapter-set \
     --set image.tag=1.0.0 \
     --namespace lightstreamer
@@ -182,7 +185,7 @@ Then remove the image build resources from the [`example-adapter-set/`](example-
   ```sh
   REGISTRY=myregistry.example.com/myorg ./undeploy.sh kubernetes
   ```
-  Removes the local Docker image (if `REGISTRY` is set).
+  Removes the local Docker image. Pass the same `REGISTRY` used at build time (or none, for the Minikube shortcut) so that the right image tag is removed.
 
   > **Minikube shortcut**: If you built the image inside Minikube's Docker daemon, point your shell at it again before running the script so that the image is removed from the correct daemon:
   > ```sh
