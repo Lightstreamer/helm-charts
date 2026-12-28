@@ -366,7 +366,7 @@ If you pull from a private registry, set `image.repository` to your registry pat
 ```yaml
 image:
   repository: my-registry.example.com/lightstreamer-custom
-  tag: "8.0.0-alpha.1"
+  tag: "8.0.0-alpha1"
   pullPolicy: IfNotPresent
 
 imagePullSecrets:
